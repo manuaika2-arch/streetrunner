@@ -59,11 +59,11 @@ skin_acessorio = st.sidebar.selectbox(
     index=0,
 )
 
-# Mapeamento de parâmetros via Python (aceleração bem gradativa e limite de 2.5x)
+# Mapeamento de parâmetros via Python (spawn mais frequente, aceleração gradativa, teto 2.5x)
 config_dificuldade = {
-    "Fácil": {"velocidade_base": 3.5, "aceleracao": 0.00018, "max_mult": 2.5, "spawn_ms": 2300},
-    "Normal": {"velocidade_base": 4.8, "aceleracao": 0.00028, "max_mult": 2.5, "spawn_ms": 1950},
-    "Difícil": {"velocidade_base": 6.5, "aceleracao": 0.00040, "max_mult": 2.5, "spawn_ms": 1600},
+    "Fácil": {"velocidade_base": 3.5, "aceleracao": 0.00018, "max_mult": 2.5, "spawn_ms": 1450},
+    "Normal": {"velocidade_base": 4.8, "aceleracao": 0.00028, "max_mult": 2.5, "spawn_ms": 1220},
+    "Difícil": {"velocidade_base": 6.5, "aceleracao": 0.00040, "max_mult": 2.5, "spawn_ms": 1000},
 }[dificuldade]
 
 config_tema = {
@@ -458,6 +458,18 @@ const LANE_CENTERS = [
   TRACK_LEFT + LANE_WIDTH * 2.5
 ];
 
+// Categorias de obstáculos:
+// 1) blocking ("nao dao pra passar por"): car, bike, truck
+// 2) passable ("da pra passar"): low_barrier (pular), high_barrier (rolar), hybrid_barrier (rolar ou pular)
+const OBSTACLE_CATEGORIES = {
+  car: "blocking",
+  bike: "blocking",
+  truck: "blocking",
+  low_barrier: "passable",
+  high_barrier: "passable",
+  hybrid_barrier: "passable"
+};
+
 let highscore = Number(localStorage.getItem("street_runner_highscore") || localStorage.getItem("subway_py_highscore") || 0);
 highscoreEl.textContent = highscore;
 startHighscoreEl.textContent = highscore;
@@ -647,96 +659,114 @@ startOverlay.addEventListener("click", handleScreenTapOrClick);
 gameoverOverlay.addEventListener("click", handleScreenTapOrClick);
 canvas.addEventListener("click", handleScreenTapOrClick);
 
-function canSpawnHeavyAt(lane, obsY, obsH) {
-  for (const o of state.obstacles) {
-    if (o.type === "bike") {
-      return false;
-    }
+function buildObstacleSpec(type) {
+  if (type === "truck") {
+    return { type: "truck", category: "blocking", w: 72, h: 136, movingSpeed: 0 };
   }
-
-  const obsCenterY = obsY + obsH / 2;
-  const heavyOnSameRow = state.obstacles.filter((o) => {
-    if ((o.type !== "car" && o.type !== "truck") || o.lane === lane) return false;
-    const otherCenterY = o.y + o.h / 2;
-    return Math.abs(otherCenterY - obsCenterY) < 135;
-  });
-
-  return heavyOnSameRow.length < 2;
+  if (type === "car") {
+    return { type: "car", category: "blocking", w: 64, h: 104, movingSpeed: 0 };
+  }
+  if (type === "bike") {
+    return { type: "bike", category: "blocking", w: 36, h: 68, movingSpeed: 2.9 };
+  }
+  if (type === "low_barrier") {
+    return { type: "low_barrier", category: "passable", w: 72, h: 28, movingSpeed: 0 };
+  }
+  if (type === "high_barrier") {
+    return { type: "high_barrier", category: "passable", w: 76, h: 36, movingSpeed: 0 };
+  }
+  return { type: "hybrid_barrier", category: "passable", w: 76, h: 44, movingSpeed: 0 };
 }
 
-function canSpawnBike() {
-  return !state.obstacles.some((o) => o.type === "car" || o.type === "truck");
+function pickBlockingType(hasAnyHeavyOnScreen) {
+  const r = Math.random();
+  if (hasAnyHeavyOnScreen) {
+    return r < 0.55 ? "car" : "truck";
+  }
+  if (r < 0.42) return "car";
+  if (r < 0.76) return "truck";
+  return "bike";
 }
 
-function spawnObstacle() {
-  const lane = Math.floor(Math.random() * 3);
-  const rand = Math.random();
+function pickPassableType() {
+  const r = Math.random();
+  if (r < 0.36) return "low_barrier";
+  if (r < 0.72) return "high_barrier";
+  return "hybrid_barrier";
+}
 
-  let desiredType = "car";
-  if (rand < 0.30) {
-    desiredType = "car";
-  } else if (rand < 0.48) {
-    desiredType = "truck";
-  } else if (rand < 0.62) {
-    desiredType = "bike";
-  } else if (rand < 0.75) {
-    desiredType = "low_barrier";
-  } else if (rand < 0.88) {
-    desiredType = "high_barrier";
-  } else {
-    desiredType = "hybrid_barrier";
-  }
+function spawnObstacleWave() {
+  // Quantidade simultânea na onda: 1 ou 2 obstáculos em trilhos distintos
+  const waveCount = Math.random() < 0.65 ? 2 : 1;
+  const availableLanes = [0, 1, 2].sort(() => Math.random() - 0.5).slice(0, waveCount);
 
-  let type = desiredType;
-  let w = 64, h = 104;
-  let movingSpeed = 0;
+  const blockingOnScreen = state.obstacles.filter(
+    (o) => OBSTACLE_CATEGORIES[o.type] === "blocking" && o.y < canvas.height * 0.65
+  ).length;
+  const hasAnyHeavyOnScreen = state.obstacles.some(
+    (o) => (o.type === "car" || o.type === "truck") && o.y < canvas.height * 0.75
+  );
 
-  if (desiredType === "truck") {
-    w = 72; h = 136;
-    const spawnY = -h - 30;
-    if (!canSpawnHeavyAt(lane, spawnY, h)) {
-      type = Math.random() < 0.5 ? "low_barrier" : "high_barrier";
-      w = 72; h = 28;
-    }
-  } else if (desiredType === "car") {
-    w = 64; h = 104;
-    const spawnY = -h - 30;
-    if (!canSpawnHeavyAt(lane, spawnY, h)) {
-      type = Math.random() < 0.5 ? "low_barrier" : "high_barrier";
-      w = 72; h = 28;
-    }
-  } else if (desiredType === "bike") {
-    if (!canSpawnBike()) {
-      w = 64; h = 104;
-      const spawnY = -h - 30;
-      if (canSpawnHeavyAt(lane, spawnY, h)) {
-        type = "car";
-      } else {
-        type = "low_barrier";
-        w = 72; h = 28;
+  let blockingAddedInWave = 0;
+  let bikeInWave = false;
+
+  for (const lane of availableLanes) {
+    // Evita sobrepor muito perto no mesmo trilho
+    const tooCloseInLane = state.obstacles.some(
+      (o) => o.lane === lane && o.y < 140
+    );
+    if (tooCloseInLane) continue;
+
+    // Nunca permitir 3 obstáculos que não dão pra passar ao mesmo tempo
+    const totalBlocking = blockingOnScreen + blockingAddedInWave;
+    const canPickBlocking = totalBlocking < 2;
+
+    const wantBlocking = canPickBlocking && Math.random() < 0.58;
+    let chosenType = wantBlocking
+      ? pickBlockingType(hasAnyHeavyOnScreen || blockingAddedInWave > 0)
+      : pickPassableType();
+
+    // Garante que moto nunca apareça junto com carro ou caminhão
+    if (chosenType === "bike") {
+      if (hasAnyHeavyOnScreen || blockingAddedInWave > 0 || bikeInWave) {
+        chosenType = Math.random() < 0.5 ? "car" : "truck";
       }
-    } else {
-      type = "bike";
-      w = 36; h = 68;
-      movingSpeed = 2.9;
     }
-  } else if (desiredType === "low_barrier") {
-    w = 72; h = 28;
-  } else if (desiredType === "high_barrier") {
-    w = 76; h = 36;
-  } else {
-    w = 76; h = 44;
-  }
+    if ((chosenType === "car" || chosenType === "truck") && bikeInWave) {
+      chosenType = pickPassableType();
+    }
 
-  state.obstacles.push({
-    lane,
-    type,
-    movingSpeed,
-    x: LANE_CENTERS[lane],
-    y: -h - 30,
-    w,
-    h
-  });
+    const spec = buildObstacleSpec(chosenType);
+    const spawnY = -spec.h - 24 - Math.floor(Math.random() * 24);
+
+    // Checagem final de segurança para nunca ultrapassar 2 "blocking" na mesma faixa de linha
+    const rowBlockingCount = state.obstacles.filter(
+      (o) =>
+        OBSTACLE_CATEGORIES[o.type] === "blocking" &&
+        Math.abs((o.y + o.h / 2) - (spawnY + spec.h / 2)) < 150
+    ).length + blockingAddedInWave;
+
+    let finalSpec = spec;
+    if (spec.category === "blocking" && rowBlockingCount >= 2) {
+      finalSpec = buildObstacleSpec(pickPassableType());
+    }
+
+    if (finalSpec.category === "blocking") {
+      blockingAddedInWave++;
+      if (finalSpec.type === "bike") bikeInWave = true;
+    }
+
+    state.obstacles.push({
+      lane,
+      type: finalSpec.type,
+      category: finalSpec.category,
+      movingSpeed: finalSpec.movingSpeed,
+      x: LANE_CENTERS[lane],
+      y: -finalSpec.h - 24,
+      w: finalSpec.w,
+      h: finalSpec.h
+    });
+  }
 }
 
 function isCoinPositionSafe(lane, coinY, coinR) {
@@ -847,9 +877,9 @@ function update(now, deltaMs) {
     if (pt.alpha <= 0) state.particles.splice(i, 1);
   }
 
-  const spawnInterval = Math.max(920, CONFIG.spawnMs - state.speed * 18);
+  const spawnInterval = Math.max(620, CONFIG.spawnMs - state.speed * 14);
   if (now - state.lastSpawn > spawnInterval) {
-    spawnObstacle();
+    spawnObstacleWave();
     state.lastSpawn = now;
   }
   if (now - state.lastCoinSpawn > 1800) {
@@ -1032,22 +1062,18 @@ function draw() {
 
   for (const o of state.obstacles) {
     if (o.type === "truck") {
-      // Baú / carga do caminhão
       ctx.fillStyle = "#e2e8f0";
       ctx.fillRect(o.x - o.w / 2 + 2, o.y, o.w - 4, o.h - 34);
       ctx.strokeStyle = "#475569";
       ctx.lineWidth = 2;
       ctx.strokeRect(o.x - o.w / 2 + 2, o.y, o.w - 4, o.h - 34);
 
-      // Faixa decorativa na carga
       ctx.fillStyle = CONFIG.colors.train;
       ctx.fillRect(o.x - o.w / 2 + 6, o.y + 24, o.w - 12, 12);
 
-      // Cabine frontal do caminhão
       ctx.fillStyle = CONFIG.colors.train;
       ctx.fillRect(o.x - o.w / 2, o.y + o.h - 34, o.w, 34);
 
-      // Para-brisa e faróis
       ctx.fillStyle = "#0f172a";
       ctx.fillRect(o.x - o.w / 2 + 8, o.y + o.h - 28, o.w - 16, 12);
       ctx.fillStyle = "#fde047";
