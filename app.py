@@ -541,14 +541,14 @@ function draw() {{
   ctx.save();
   ctx.translate(p.x, p.baseY + 24);
   ctx.scale(shadowScaleX, shadowScaleY);
-  ctx.fillStyle = `rgba(0, 0, 0, ${Math.max(0.08, shadowAlpha)})`;
+  ctx.fillStyle = `rgba(0, 0, 0, $${Math.max(0.08, shadowAlpha)})`;
   ctx.beginPath();
   ctx.ellipse(0, 0, 22, 8, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // Anel de impulso no chão ao pular
   if (p.jumping && jumpRatio < 0.7) {{
-    ctx.strokeStyle = `rgba(255, 255, 255, ${0.6 - jumpRatio * 0.7})`;
+    ctx.strokeStyle = `rgba(255, 255, 255, $${0.6 - jumpRatio * 0.7})`;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.ellipse(0, 0, 14 + jumpRatio * 24, 5 + jumpRatio * 9, 0, 0, Math.PI * 2);
@@ -641,31 +641,4 @@ function draw() {{
 
   // Tela de Game Over
   if (state.gameOver) {{
-    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#fff";
-    ctx.textAlign = "center";
-    ctx.font = "bold 34px sans-serif";
-    ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2 - 20);
-    ctx.font = "18px sans-serif";
-    ctx.fillText("Pontuação: " + Math.floor(state.score), canvas.width / 2, canvas.height / 2 + 18);
-    ctx.font = "14px sans-serif";
-    ctx.fillStyle = "#94a3b8";
-    ctx.fillText("Clique na tela ou aperte ESPAÇO", canvas.width / 2, canvas.height / 2 + 52);
-  }}
-}}
-
-function loop(now) {{
-  update(now);
-  draw();
-  requestAnimationFrame(loop);
-}}
-
-resetGame();
-requestAnimationFrame(loop);
-</script>
-</body>
-</html>
-"""
-
-components.html(game_html, height=660)
+    ctx.fillStyle = "rgba(15, 2
