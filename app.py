@@ -66,8 +66,8 @@ st.sidebar.markdown(
     """
 ### 🎮 Controles
 - **⬅️ / ➡️** ou **A / D**: Trocar de trilho
-- **⬆️** ou **W**: Pular (desviar de barreiras baixas)
-- **⬇️** ou **S**: Rolar (passar sob barreiras altas)
+- **⬆️** ou **W**: Pular (setas ▲▲ na barreira baixa ou dupla)
+- **⬇️** ou **S**: Rolar (setas ▼▼ na barreira alta ou dupla)
 - **P** ou **Esc**: Pausar / Retomar
 - **Espaço**: Reiniciar após colisão
 """
@@ -220,8 +220,6 @@ function resetGame() {
     obstacles: [],
     coinItems: [],
     particles: [],
-    actionLabel: "",
-    actionTimer: 0,
     player: {
       lane: 1,
       x: LANE_CENTERS[1],
@@ -283,8 +281,6 @@ function jump() {
     state.player.jumping = true;
     state.player.sliding = false;
     state.player.jumpTimer = state.player.jumpDuration;
-    state.actionLabel = "PULE ▲";
-    state.actionTimer = 24;
     spawnActionParticles("jump");
   }
 }
@@ -293,8 +289,6 @@ function slide() {
     state.player.sliding = true;
     state.player.jumping = false;
     state.player.slideTimer = state.player.slideDuration;
-    state.actionLabel = "ROLOU ▼";
-    state.actionTimer = 24;
     spawnActionParticles("slide");
   }
 }
@@ -326,20 +320,26 @@ function spawnObstacle() {
   const lane = Math.floor(Math.random() * 3);
   const rand = Math.random();
 
+  // Carros (50%), barreira baixa [pular] (17%), barreira alta [rolar] (17%), barreira dupla [pular ou rolar] (16%)
   let type = "car";
   let w = 64, h = 104;
   let oncomingSpeed = 0;
 
-  if (rand >= 0.60 && rand < 0.80) {
-    type = "low_barrier";
-    w = 72; h = 26;
-  } else if (rand >= 0.80) {
-    type = "high_barrier";
-    w = 76; h = 34;
-  } else {
+  if (rand < 0.50) {
+    type = "car";
+    w = 64; h = 104;
     if (Math.random() < 0.55) {
       oncomingSpeed = 2.4;
     }
+  } else if (rand < 0.67) {
+    type = "low_barrier";
+    w = 72; h = 28;
+  } else if (rand < 0.84) {
+    type = "high_barrier";
+    w = 76; h = 36;
+  } else {
+    type = "hybrid_barrier";
+    w = 76; h = 44;
   }
 
   state.obstacles.push({
@@ -367,7 +367,6 @@ function spawnCoinLine() {
 
 function update(now, deltaMs) {
   if (state.gameOver || state.paused) {
-    // Compensa o tempo pausado para não disparar spawn instantâneo ao retomar
     state.lastSpawn += deltaMs;
     state.lastCoinSpawn += deltaMs;
     return;
@@ -379,8 +378,6 @@ function update(now, deltaMs) {
 
   state.score += state.speed * 0.08;
   state.trackOffset = (state.trackOffset + state.speed) % 60;
-
-  if (state.actionTimer > 0) state.actionTimer--;
 
   const p = state.player;
   const targetX = LANE_CENTERS[p.lane];
@@ -453,7 +450,8 @@ function update(now, deltaMs) {
     if (hitX && hitY) {
       const dodgedLow = o.type === "low_barrier" && p.jumping;
       const dodgedHigh = o.type === "high_barrier" && p.sliding;
-      if (!dodgedLow && !dodgedHigh) {
+      const dodgedHybrid = o.type === "hybrid_barrier" && (p.jumping || p.sliding);
+      if (!dodgedLow && !dodgedHigh && !dodgedHybrid) {
         state.gameOver = true;
         updatePauseButton();
         const finalScore = Math.floor(state.score);
@@ -484,6 +482,30 @@ function update(now, deltaMs) {
   scoreEl.textContent = Math.floor(state.score);
   coinsEl.textContent = state.coins;
   speedMultEl.textContent = (state.speed / CONFIG.baseSpeed).toFixed(1) + "x";
+}
+
+function drawUpArrow(x, y, size, color) {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y - size);
+  ctx.lineTo(x + size * 0.9, y + size * 0.65);
+  ctx.lineTo(x - size * 0.9, y + size * 0.65);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawDownArrow(x, y, size, color) {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y + size);
+  ctx.lineTo(x + size * 0.9, y - size * 0.65);
+  ctx.lineTo(x - size * 0.9, y - size * 0.65);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 
 function draw() {
@@ -518,14 +540,10 @@ function draw() {
   }
 
   for (const o of state.obstacles) {
-    ctx.fillStyle = o.type === "car" ? CONFIG.colors.train : CONFIG.colors.barrier;
-    ctx.fillRect(o.x - o.w / 2, o.y, o.w, o.h);
-
-    ctx.fillStyle = "#fff";
-    ctx.font = "bold 11px sans-serif";
-    ctx.textAlign = "center";
     if (o.type === "car") {
       const isOncoming = (o.oncomingSpeed || 0) > 0;
+      ctx.fillStyle = CONFIG.colors.train;
+      ctx.fillRect(o.x - o.w / 2, o.y, o.w, o.h);
 
       ctx.fillStyle = "#0f172a";
       ctx.fillRect(o.x - o.w / 2 + 8, o.y + 16, o.w - 16, 18);
@@ -540,26 +558,56 @@ function draw() {
         ctx.strokeStyle = "#fef08a";
         ctx.lineWidth = 2.5;
         ctx.strokeRect(o.x - o.w / 2, o.y, o.w, o.h);
-
-        ctx.fillStyle = "#fef08a";
-        ctx.font = "bold 11px sans-serif";
-        ctx.fillText("FRENTE ▼", o.x, o.y + 58);
+        // Chevrons indicando avanço rápido de frente
+        drawDownArrow(o.x, o.y + 52, 7, "#fef08a");
+        drawDownArrow(o.x, o.y + 66, 7, "#fef08a");
       }
     } else if (o.type === "low_barrier") {
-      ctx.strokeStyle = "#fff";
+      // Barreira baixa (pular): base larga + setas para cima
+      ctx.fillStyle = CONFIG.colors.barrier;
+      ctx.fillRect(o.x - o.w / 2, o.y, o.w, o.h);
+      ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 2;
       ctx.strokeRect(o.x - o.w / 2, o.y, o.w, o.h);
-      ctx.fillStyle = "#0f172a";
-      ctx.fillText("PULE ▲", o.x, o.y + 17);
-    } else {
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(o.x - o.w / 2, o.y, o.w, o.h);
-      ctx.fillStyle = "#0f172a";
-      ctx.fillText("ROLE ▼", o.x, o.y + 21);
-      ctx.fillStyle = "rgba(255,255,255,0.22)";
-      ctx.fillRect(o.x - o.w / 2 + 4, o.y + o.h, 4, 24);
-      ctx.fillRect(o.x + o.w / 2 - 8, o.y + o.h, 4, 24);
+
+      drawUpArrow(o.x - 14, o.y + o.h / 2, 7, "#0f172a");
+      drawUpArrow(o.x + 14, o.y + o.h / 2, 7, "#0f172a");
+    } else if (o.type === "high_barrier") {
+      // Barreira alta (rolar): traves superiores + colunas laterais com vão livre embaixo + setas para baixo
+      ctx.fillStyle = CONFIG.colors.barrier;
+      ctx.fillRect(o.x - o.w / 2, o.y, o.w, o.h * 0.65);
+
+      // Colunas laterais indicando passagem por baixo
+      ctx.fillRect(o.x - o.w / 2, o.y + o.h * 0.65, 8, o.h * 0.35);
+      ctx.fillRect(o.x + o.w / 2 - 8, o.y + o.h * 0.65, 8, o.h * 0.35);
+
+      // Área pontilhada de passagem baixa
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(o.x - o.w / 2 + 10, o.y + o.h * 0.65, o.w - 20, o.h * 0.35);
+      ctx.restore();
+
+      drawDownArrow(o.x - 14, o.y + o.h * 0.33, 7, "#0f172a");
+      drawDownArrow(o.x + 14, o.y + o.h * 0.33, 7, "#0f172a");
+    } else if (o.type === "hybrid_barrier") {
+      // Obstáculo duplo (pular OU rolar): dois segmentos separados com canal central/lateral visual
+      ctx.fillStyle = CONFIG.colors.barrier;
+      ctx.fillRect(o.x - o.w / 2, o.y, o.w, 16);
+      ctx.fillRect(o.x - o.w / 2, o.y + o.h - 14, o.w, 14);
+
+      // Laterais conectoras
+      ctx.fillRect(o.x - o.w / 2, o.y + 16, 7, o.h - 30);
+      ctx.fillRect(o.x + o.w / 2 - 7, o.y + 16, 7, o.h - 30);
+
+      // Faixa central de dupla opção
+      ctx.fillStyle = "rgba(255,255,255,0.16)";
+      ctx.fillRect(o.x - o.w / 2 + 9, o.y + 16, o.w - 18, o.h - 30);
+
+      // Seta para cima no topo e seta para baixo na base
+      drawUpArrow(o.x, o.y + 8, 6, "#0f172a");
+      drawDownArrow(o.x, o.y + o.h - 7, 6, "#0f172a");
     }
   }
 
@@ -650,49 +698,34 @@ function draw() {
 
   ctx.restore();
 
-  if (state.actionTimer > 0 && state.actionLabel) {
-    ctx.save();
-    ctx.globalAlpha = Math.min(1, state.actionTimer / 14);
-    ctx.fillStyle = "#0f172a";
-    ctx.strokeStyle = "#f8fafc";
-    ctx.lineWidth = 1.5;
-    const badgeY = p.y - 52;
-    ctx.beginPath();
-    ctx.roundRect(p.x - 36, badgeY - 12, 72, 20, 8);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = "#fde047";
-    ctx.font = "bold 11px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(state.actionLabel, p.x, badgeY + 2);
-    ctx.restore();
-  }
-
+  // Camada sem texto para estado de pausa (ícone visual de pausa)
   if (state.paused && !state.gameOver) {
-    ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+    ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = "#fde047";
-    ctx.textAlign = "center";
-    ctx.font = "bold 32px sans-serif";
-    ctx.fillText("JOGO PAUSADO", canvas.width / 2, canvas.height / 2 - 12);
-    ctx.fillStyle = "#e2e8f0";
-    ctx.font = "14px sans-serif";
-    ctx.fillText("Clique em Retomar, na tela ou aperte P", canvas.width / 2, canvas.height / 2 + 22);
+    const barW = 14;
+    const barH = 48;
+    const centerY = canvas.height / 2 - barH / 2;
+    ctx.fillRect(canvas.width / 2 - 22, centerY, barW, barH);
+    ctx.fillRect(canvas.width / 2 + 8, centerY, barW, barH);
   }
 
+  // Camada sem texto para game over (ícone visual de reiniciar)
   if (state.gameOver) {
-    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+    ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#fff";
-    ctx.textAlign = "center";
-    ctx.font = "bold 34px sans-serif";
-    ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2 - 20);
-    ctx.font = "18px sans-serif";
-    ctx.fillText("Pontuação: " + Math.floor(state.score), canvas.width / 2, canvas.height / 2 + 18);
-    ctx.font = "14px sans-serif";
-    ctx.fillStyle = "#94a3b8";
-    ctx.fillText("Clique na tela ou aperte ESPAÇO", canvas.width / 2, canvas.height / 2 + 52);
+
+    ctx.save();
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.strokeStyle = "#f87171";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-22, -22);
+    ctx.lineTo(22, 22);
+    ctx.moveTo(22, -22);
+    ctx.lineTo(-22, 22);
+    ctx.stroke();
+    ctx.restore();
   }
 }
 
