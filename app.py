@@ -24,6 +24,27 @@ tema = st.sidebar.selectbox(
     index=0,
 )
 
+st.sidebar.markdown("---")
+st.sidebar.subheader("🧥 Personalizar Skin")
+
+skin_estilo = st.sidebar.selectbox(
+    "Estilo da Skin",
+    ["Clássico", "Esportivo", "Ninja"],
+    index=0,
+)
+
+skin_cor = st.sidebar.selectbox(
+    "Cor Principal",
+    ["Laranja", "Ciano", "Esmeralda", "Rosa Neon", "Ouro"],
+    index=0,
+)
+
+skin_acessorio = st.sidebar.selectbox(
+    "Detalhe Visual",
+    ["Boné", "Faixa", "Óculos"],
+    index=0,
+)
+
 # Mapeamento de parâmetros via Python (obstáculos mais espaçados)
 config_dificuldade = {
     "Fácil": {"velocidade_base": 3.5, "aceleracao": 0.0008, "max_speed": 10.5, "spawn_ms": 2300},
@@ -61,21 +82,31 @@ config_tema = {
     },
 }[tema]
 
+cores_skin = {
+    "Laranja": {"body": "#f97316", "accent": "#fed7aa"},
+    "Ciano": {"body": "#06b6d4", "accent": "#a5f3fc"},
+    "Esmeralda": {"body": "#10b981", "accent": "#a7f3d0"},
+    "Rosa Neon": {"body": "#ec4899", "accent": "#fbcfe8"},
+    "Ouro": {"body": "#eab308", "accent": "#fef08a"},
+}
+
 st.sidebar.markdown("---")
 st.sidebar.markdown(
     """
 ### 🎮 Controles
+- **Qualquer tecla**: Iniciar ou reiniciar após colisão
 - **⬅️ / ➡️** ou **A / D**: Trocar de trilho
 - **⬆️** ou **W**: Pular (setas ▲▲ na barreira baixa ou dupla)
 - **⬇️** ou **S**: Rolar (setas ▼▼ na barreira alta ou dupla)
 - **P** ou **Esc**: Pausar / Retomar
-- **Qualquer tecla**: Reiniciar após colisão
 """
 )
 
 # --- TÍTULO ---
 st.title("🏃 Subway Python Runner")
-st.caption(f"Dificuldade: **{dificuldade}** | Tema: **{tema}**")
+st.caption(
+    f"Dificuldade: **{dificuldade}** | Tema: **{tema}** | Skin: **{skin_estilo} ({skin_cor})**"
+)
 
 payload_json = json.dumps(
     {
@@ -84,6 +115,19 @@ payload_json = json.dumps(
         "maxSpeed": config_dificuldade["max_speed"],
         "spawnMs": config_dificuldade["spawn_ms"],
         "colors": config_tema,
+        "skin": {
+            "style": skin_estilo,
+            "colorName": skin_cor,
+            "body": cores_skin[skin_cor]["body"],
+            "accent": cores_skin[skin_cor]["accent"],
+            "accessory": skin_acessorio,
+        },
+        "skinOptions": {
+            "styles": ["Clássico", "Esportivo", "Ninja"],
+            "colors": list(cores_skin.keys()),
+            "accessories": ["Boné", "Faixa", "Óculos"],
+            "palette": cores_skin,
+        },
     }
 )
 
@@ -115,12 +159,104 @@ game_html = """<!DOCTYPE html>
     border: 2px solid #334155;
     border-bottom: none;
   }
+  .stage {
+    position: relative;
+    width: 420px;
+    height: 540px;
+  }
   canvas {
     display: block;
     background: __BG_COLOR__;
     border: 2px solid #334155;
     border-radius: 0 0 10px 10px;
     cursor: pointer;
+  }
+  #start-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.86);
+    border: 2px solid #334155;
+    border-radius: 0 0 10px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    text-align: center;
+    gap: 14px;
+    z-index: 5;
+  }
+  #start-overlay.hidden {
+    display: none;
+  }
+  .start-title {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    color: #f8fafc;
+  }
+  .record-box {
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid #475569;
+    border-radius: 10px;
+    padding: 10px 18px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #fde047;
+  }
+  .skin-menu {
+    width: 100%;
+    max-width: 350px;
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid #475569;
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .skin-menu-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #cbd5e1;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+  .skin-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .skin-row label {
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .skin-row select {
+    background: #1e293b;
+    color: #fff;
+    border: 1px solid #64748b;
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .press-key-hint {
+    margin-top: 2px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(250, 204, 21, 0.14);
+    border: 1px solid rgba(250, 204, 21, 0.5);
+    color: #fde047;
+    font-size: 14px;
+    font-weight: 700;
+    animation: pulseHint 1.4s ease-in-out infinite;
+  }
+  @keyframes pulseHint {
+    0%, 100% { transform: scale(1); opacity: 0.9; }
+    50% { transform: scale(1.03); opacity: 1; }
   }
   .controls-row {
     margin-top: 10px;
@@ -154,7 +290,47 @@ game_html = """<!DOCTYPE html>
     <span>⚡ <span id="speed-mult">1.0x</span></span>
     <span>🥇 <span id="highscore">0</span></span>
   </div>
-  <canvas id="game" width="420" height="540"></canvas>
+
+  <div class="stage">
+    <canvas id="game" width="420" height="540"></canvas>
+
+    <div id="start-overlay">
+      <div class="start-title">🏃 SUBWAY RUNNER</div>
+      <div class="record-box">🥇 Recorde: <span id="start-highscore">0</span></div>
+
+      <div class="skin-menu" onclick="event.stopPropagation()">
+        <div class="skin-menu-title">Personalizar Skin</div>
+        <div class="skin-row">
+          <label for="skin-style-select">Estilo</label>
+          <select id="skin-style-select" onchange="applySkinSelection()">
+            <option value="Clássico">Clássico</option>
+            <option value="Esportivo">Esportivo</option>
+            <option value="Ninja">Ninja</option>
+          </select>
+        </div>
+        <div class="skin-row">
+          <label for="skin-color-select">Cor</label>
+          <select id="skin-color-select" onchange="applySkinSelection()">
+            <option value="Laranja">Laranja</option>
+            <option value="Ciano">Ciano</option>
+            <option value="Esmeralda">Esmeralda</option>
+            <option value="Rosa Neon">Rosa Neon</option>
+            <option value="Ouro">Ouro</option>
+          </select>
+        </div>
+        <div class="skin-row">
+          <label for="skin-acc-select">Detalhe</label>
+          <select id="skin-acc-select" onchange="applySkinSelection()">
+            <option value="Boné">Boné</option>
+            <option value="Faixa">Faixa</option>
+            <option value="Óculos">Óculos</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="press-key-hint">Aperte qualquer tecla para iniciar</div>
+    </div>
+  </div>
 
   <div class="controls-row">
     <button class="btn" onclick="moveLeft()">⬅️</button>
@@ -172,9 +348,32 @@ const scoreEl = document.getElementById("score");
 const coinsEl = document.getElementById("coins");
 const speedMultEl = document.getElementById("speed-mult");
 const highscoreEl = document.getElementById("highscore");
+const startHighscoreEl = document.getElementById("start-highscore");
+const startOverlay = document.getElementById("start-overlay");
 const pauseBtn = document.getElementById("pause-btn");
 
+const styleSelect = document.getElementById("skin-style-select");
+const colorSelect = document.getElementById("skin-color-select");
+const accSelect = document.getElementById("skin-acc-select");
+
 const CONFIG = __CONFIG_JSON__;
+const SKIN = { ...CONFIG.skin };
+
+styleSelect.value = SKIN.style;
+colorSelect.value = SKIN.colorName;
+accSelect.value = SKIN.accessory;
+
+function applySkinSelection() {
+  SKIN.style = styleSelect.value;
+  SKIN.colorName = colorSelect.value;
+  SKIN.accessory = accSelect.value;
+  const pal = CONFIG.skinOptions.palette[SKIN.colorName] || {
+    body: CONFIG.colors.player,
+    accent: "#fed7aa"
+  };
+  SKIN.body = pal.body;
+  SKIN.accent = pal.accent;
+}
 
 const LANE_WIDTH = 100;
 const TRACK_LEFT = (canvas.width - LANE_WIDTH * 3) / 2;
@@ -186,6 +385,7 @@ const LANE_CENTERS = [
 
 let highscore = Number(localStorage.getItem("subway_py_highscore") || 0);
 highscoreEl.textContent = highscore;
+startHighscoreEl.textContent = highscore;
 
 let state;
 let lastFrameTime = performance.now();
@@ -201,13 +401,23 @@ function updatePauseButton() {
 }
 
 function togglePause() {
-  if (!state || state.gameOver) return;
+  if (!state || !state.started || state.gameOver) return;
   state.paused = !state.paused;
   updatePauseButton();
 }
 
-function resetGame() {
+function startGame() {
+  if (!state) return;
+  state.started = true;
+  state.paused = false;
+  state.gameOver = false;
+  startOverlay.classList.add("hidden");
+  updatePauseButton();
+}
+
+function resetGame(keepOverlay = false) {
   state = {
+    started: !keepOverlay,
     running: true,
     paused: false,
     gameOver: false,
@@ -237,7 +447,15 @@ function resetGame() {
       runPhase: 0
     }
   };
+  scoreEl.textContent = "0";
+  coinsEl.textContent = "0";
   speedMultEl.textContent = "1.0x";
+  startHighscoreEl.textContent = highscore;
+  if (keepOverlay) {
+    startOverlay.classList.remove("hidden");
+  } else {
+    startOverlay.classList.add("hidden");
+  }
   updatePauseButton();
 }
 
@@ -271,13 +489,16 @@ function spawnActionParticles(type) {
 }
 
 function moveLeft() {
-  if (!state.paused && !state.gameOver && state.player.lane > 0) state.player.lane--;
+  if (!state.started || state.paused || state.gameOver) return;
+  if (state.player.lane > 0) state.player.lane--;
 }
 function moveRight() {
-  if (!state.paused && !state.gameOver && state.player.lane < 2) state.player.lane++;
+  if (!state.started || state.paused || state.gameOver) return;
+  if (state.player.lane < 2) state.player.lane++;
 }
 function jump() {
-  if (!state.paused && !state.player.jumping && !state.gameOver) {
+  if (!state.started || state.paused || state.gameOver) return;
+  if (!state.player.jumping) {
     state.player.jumping = true;
     state.player.sliding = false;
     state.player.jumpTimer = state.player.jumpDuration;
@@ -285,7 +506,8 @@ function jump() {
   }
 }
 function slide() {
-  if (!state.paused && !state.player.sliding && !state.gameOver) {
+  if (!state.started || state.paused || state.gameOver) return;
+  if (!state.player.sliding) {
     state.player.sliding = true;
     state.player.jumping = false;
     state.player.slideTimer = state.player.slideDuration;
@@ -299,9 +521,15 @@ window.addEventListener("keydown", (e) => {
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(e.key)) {
     e.preventDefault();
   }
+  if (!state.started) {
+    if (!IGNORED_RESTART_KEYS.has(e.key)) {
+      startGame();
+    }
+    return;
+  }
   if (state.gameOver) {
     if (!IGNORED_RESTART_KEYS.has(e.key)) {
-      resetGame();
+      resetGame(false);
     }
     return;
   }
@@ -315,8 +543,13 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") slide();
 });
 
+startOverlay.addEventListener("click", () => {
+  if (!state.started) startGame();
+});
+
 canvas.addEventListener("click", () => {
-  if (state.gameOver) resetGame();
+  if (!state.started) startGame();
+  else if (state.gameOver) resetGame(false);
   else if (state.paused) togglePause();
 });
 
@@ -361,7 +594,6 @@ function isCoinPositionSafe(lane, coinY, coinR) {
   for (const o of state.obstacles) {
     if (o.lane !== lane) continue;
 
-    // Evita moedas sobre/sob carros ou na trajetória de motos em movimento
     if (o.type === "car" || o.type === "bike") {
       const marginTop = o.type === "bike" ? 190 : 95;
       const marginBottom = o.type === "bike" ? 130 : 85;
@@ -371,7 +603,6 @@ function isCoinPositionSafe(lane, coinY, coinR) {
         return false;
       }
     } else {
-      // Evita moedas coladas em barreiras
       const zoneTop = o.y - 55;
       const zoneBottom = o.y + o.h + 55;
       if (coinY + coinR > zoneTop && coinY - coinR < zoneBottom) {
@@ -412,7 +643,7 @@ function spawnCoinLine() {
 }
 
 function update(now, deltaMs) {
-  if (state.gameOver || state.paused) {
+  if (!state.started || state.gameOver || state.paused) {
     state.lastSpawn += deltaMs;
     state.lastCoinSpawn += deltaMs;
     return;
@@ -505,6 +736,7 @@ function update(now, deltaMs) {
           highscore = finalScore;
           localStorage.setItem("subway_py_highscore", String(highscore));
           highscoreEl.textContent = highscore;
+          startHighscoreEl.textContent = highscore;
         }
       }
     }
@@ -512,7 +744,6 @@ function update(now, deltaMs) {
     if (o.y > canvas.height + 50) state.obstacles.splice(i, 1);
   }
 
-  // Remove moedas que forem alcançadas por carros ou motos em movimento
   for (let i = state.coinItems.length - 1; i >= 0; i--) {
     const c = state.coinItems[i];
     c.y += state.speed;
@@ -573,6 +804,52 @@ function drawDownArrow(x, y, size, color) {
   ctx.closePath();
   ctx.fill();
   ctx.restore();
+}
+
+function drawPlayerSkin(headY) {
+  const headColor = SKIN.style === "Ninja" ? "#1e293b" : "#fde68a";
+
+  // Corpo de acordo com o estilo da skin
+  ctx.fillStyle = SKIN.body;
+  if (SKIN.style === "Esportivo") {
+    ctx.beginPath();
+    ctx.roundRect(-19, -18, 38, 38, 6);
+    ctx.fill();
+    // Faixa lateral esportiva
+    ctx.fillStyle = SKIN.accent;
+    ctx.fillRect(-19, -6, 38, 6);
+  } else if (SKIN.style === "Ninja") {
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(-17, -18, 34, 38);
+    // Faixa na cintura na cor da skin
+    ctx.fillStyle = SKIN.body;
+    ctx.fillRect(-17, 4, 34, 6);
+  } else {
+    ctx.fillRect(-18, -18, 36, 38);
+  }
+
+  // Cabeça
+  ctx.fillStyle = headColor;
+  ctx.beginPath();
+  ctx.arc(0, headY, 12, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Detalhe visual na cabeça
+  if (SKIN.accessory === "Boné") {
+    ctx.fillStyle = SKIN.accent;
+    ctx.beginPath();
+    ctx.arc(0, headY - 3, 12, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(-10, headY - 4, 24, 4);
+  } else if (SKIN.accessory === "Faixa") {
+    ctx.fillStyle = SKIN.body;
+    ctx.fillRect(-12, headY - 5, 24, 5);
+  } else if (SKIN.accessory === "Óculos") {
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(-9, headY - 2, 8, 5);
+    ctx.fillRect(1, headY - 2, 8, 5);
+    ctx.fillRect(-1, headY - 1, 2, 2);
+  }
 }
 
 function draw() {
@@ -725,10 +1002,7 @@ function draw() {
     const pulse = 1.08 + jumpRatio * 0.14;
     ctx.scale(pulse, pulse);
 
-    ctx.fillStyle = CONFIG.colors.player;
-    ctx.fillRect(-17, -16, 34, 34);
-
-    ctx.strokeStyle = CONFIG.colors.player;
+    ctx.strokeStyle = SKIN.body;
     ctx.lineWidth = 6;
     ctx.lineCap = "round";
     ctx.beginPath();
@@ -738,17 +1012,14 @@ function draw() {
     ctx.lineTo(26, -24);
     ctx.stroke();
 
-    ctx.fillStyle = "#fde68a";
-    ctx.beginPath();
-    ctx.arc(0, -24, 12, 0, Math.PI * 2);
-    ctx.fill();
+    drawPlayerSkin(-24);
   } else if (p.sliding) {
     ctx.scale(1.36, 0.56);
 
-    ctx.fillStyle = CONFIG.colors.player;
+    ctx.fillStyle = SKIN.body;
     ctx.fillRect(-22, -6, 44, 24);
 
-    ctx.fillStyle = "#fde68a";
+    ctx.fillStyle = SKIN.style === "Ninja" ? "#1e293b" : "#fde68a";
     ctx.beginPath();
     ctx.arc(16, 2, 11, 0, Math.PI * 2);
     ctx.fill();
@@ -760,13 +1031,10 @@ function draw() {
     ctx.stroke();
   } else {
     const bob = Math.sin(p.runPhase) * 2.5;
-    ctx.fillStyle = CONFIG.colors.player;
-    ctx.fillRect(-18, -18 + bob, 36, 38);
-
-    ctx.fillStyle = "#fde68a";
-    ctx.beginPath();
-    ctx.arc(0, -24 + bob, 12, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.save();
+    ctx.translate(0, bob);
+    drawPlayerSkin(-24);
+    ctx.restore();
   }
 
   ctx.restore();
@@ -805,7 +1073,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-resetGame();
+resetGame(true);
 requestAnimationFrame(loop);
 </script>
 </body>
