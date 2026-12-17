@@ -415,7 +415,7 @@ game_html = """<!DOCTYPE html>
           <label for="skin-acc-select">Acessório</label>
           <select id="skin-acc-select" onchange="handleAccessoryChange()"></select>
         </div>
-        <div id="shop-feedback" class="shop-feedback">Itens gratuitos já vêm liberados.</div>
+        <div id="shop-feedback" class="shop-feedback">Compras e roupas equipadas ficam salvas.</div>
       </div>
 
       <div class="press-key-hint">Aperte ESPAÇO ou toque na tela para iniciar</div>
@@ -464,6 +464,7 @@ const ACC_PRICES = CONFIG.skinOptions.accessoryPrices || { "Nenhum": 0, "Boné":
 let walletCoins = Number(localStorage.getItem("street_runner_wallet") || 0);
 let unlockedStyles = JSON.parse(localStorage.getItem("street_runner_unlocked_styles") || '["Clássico"]');
 let unlockedAccessories = JSON.parse(localStorage.getItem("street_runner_unlocked_acc") || '["Nenhum"]');
+let savedEquippedSkin = JSON.parse(localStorage.getItem("street_runner_equipped_skin") || "null");
 
 for (const [k, price] of Object.entries(STYLE_PRICES)) {
   if (price === 0 && !unlockedStyles.includes(k)) unlockedStyles.push(k);
@@ -472,14 +473,22 @@ for (const [k, price] of Object.entries(ACC_PRICES)) {
   if (price === 0 && !unlockedAccessories.includes(k)) unlockedAccessories.push(k);
 }
 
-const SKIN = { ...CONFIG.skin };
+const SKIN = savedEquippedSkin ? { ...CONFIG.skin, ...savedEquippedSkin } : { ...CONFIG.skin };
 if (!unlockedStyles.includes(SKIN.style)) SKIN.style = "Clássico";
 if (!unlockedAccessories.includes(SKIN.accessory)) SKIN.accessory = "Nenhum";
+if (!CONFIG.skinOptions.colors.includes(SKIN.colorName)) SKIN.colorName = CONFIG.skin.colorName;
 
 function saveShopState() {
   localStorage.setItem("street_runner_wallet", String(walletCoins));
   localStorage.setItem("street_runner_unlocked_styles", JSON.stringify(unlockedStyles));
   localStorage.setItem("street_runner_unlocked_acc", JSON.stringify(unlockedAccessories));
+  localStorage.setItem("street_runner_equipped_skin", JSON.stringify({
+    style: SKIN.style,
+    colorName: SKIN.colorName,
+    body: SKIN.body,
+    accent: SKIN.accent,
+    accessory: SKIN.accessory
+  }));
 }
 
 function setFeedback(msg, type = "") {
@@ -543,7 +552,8 @@ function handleStyleChange() {
   const chosen = styleSelect.value;
   if (unlockedStyles.includes(chosen)) {
     SKIN.style = chosen;
-    setFeedback(`Estilo "${chosen}" equipado.`, "ok");
+    saveShopState();
+    setFeedback(`Estilo "${chosen}" equipado e salvo.`, "ok");
     renderShopSelects();
     return;
   }
@@ -554,7 +564,7 @@ function handleStyleChange() {
     SKIN.style = chosen;
     saveShopState();
     renderShopSelects();
-    setFeedback(`Comprou e equipou o estilo "${chosen}" por ${price} 🪙!`, "ok");
+    setFeedback(`Comprou e equipou "${chosen}" por ${price} 🪙!`, "ok");
   } else {
     const falta = price - walletCoins;
     styleSelect.value = SKIN.style;
@@ -565,14 +575,16 @@ function handleStyleChange() {
 function handleColorChange() {
   SKIN.colorName = colorSelect.value;
   applyColorToSkin();
-  setFeedback(`Cor "${SKIN.colorName}" selecionada.`, "");
+  saveShopState();
+  setFeedback(`Cor "${SKIN.colorName}" equipada e salva.`, "ok");
 }
 
 function handleAccessoryChange() {
   const chosen = accSelect.value;
   if (unlockedAccessories.includes(chosen)) {
     SKIN.accessory = chosen;
-    setFeedback(chosen === "Nenhum" ? "Acessório removido." : `Acessório "${chosen}" equipado.`, "ok");
+    saveShopState();
+    setFeedback(chosen === "Nenhum" ? "Acessório removido e salvo." : `Acessório "${chosen}" equipado e salvo.`, "ok");
     renderShopSelects();
     return;
   }
@@ -592,6 +604,7 @@ function handleAccessoryChange() {
 }
 
 applyColorToSkin();
+saveShopState();
 renderShopSelects();
 
 const LANE_WIDTH = 100;
@@ -643,6 +656,7 @@ function startGame() {
   if (!state) return;
   if (!unlockedStyles.includes(SKIN.style)) SKIN.style = "Clássico";
   if (!unlockedAccessories.includes(SKIN.accessory)) SKIN.accessory = "Nenhum";
+  saveShopState();
   state.started = true;
   state.paused = false;
   state.gameOver = false;
