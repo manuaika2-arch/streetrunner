@@ -651,3 +651,105 @@ function draw() {
     ctx.strokeStyle = "rgba(255, 255, 255, " + (0.6 - jumpRatio * 0.7) + ")";
     ctx.lineWidth = 2;
     ctx.beginPath();
+    ctx.ellipse(0, 0, 14 + jumpRatio * 24, 5 + jumpRatio * 9, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(p.x, p.y);
+
+  if (p.jumping) {
+    const pulse = 1.08 + jumpRatio * 0.14;
+    ctx.scale(pulse, pulse);
+
+    ctx.fillStyle = CONFIG.colors.player;
+    ctx.fillRect(-17, -16, 34, 34);
+
+    ctx.strokeStyle = CONFIG.colors.player;
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-17, -10);
+    ctx.lineTo(-26, -24);
+    ctx.moveTo(17, -10);
+    ctx.lineTo(26, -24);
+    ctx.stroke();
+
+    ctx.fillStyle = "#fde68a";
+    ctx.beginPath();
+    ctx.arc(0, -24, 12, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (p.sliding) {
+    ctx.scale(1.36, 0.56);
+
+    ctx.fillStyle = CONFIG.colors.player;
+    ctx.fillRect(-22, -6, 44, 24);
+
+    ctx.fillStyle = "#fde68a";
+    ctx.beginPath();
+    ctx.arc(16, 2, 11, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(255,255,255,0.65)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 6, 26, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.stroke();
+  } else {
+    const bob = Math.sin(p.runPhase) * 2.5;
+    ctx.fillStyle = CONFIG.colors.player;
+    ctx.fillRect(-18, -18 + bob, 36, 38);
+
+    ctx.fillStyle = "#fde68a";
+    ctx.beginPath();
+    ctx.arc(0, -24 + bob, 12, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+
+  if (state.paused && !state.gameOver) {
+    ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#fde047";
+    const barW = 14;
+    const barH = 48;
+    const centerY = canvas.height / 2 - barH / 2;
+    ctx.fillRect(canvas.width / 2 - 22, centerY, barW, barH);
+    ctx.fillRect(canvas.width / 2 + 8, centerY, barW, barH);
+  }
+
+  if (state.gameOver) {
+    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.font = "bold 34px sans-serif";
+    ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2 - 20);
+    ctx.font = "18px sans-serif";
+    ctx.fillText("Pontuação: " + Math.floor(state.score), canvas.width / 2, canvas.height / 2 + 18);
+    ctx.font = "14px sans-serif";
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillText("Clique na tela ou aperte ESPAÇO", canvas.width / 2, canvas.height / 2 + 52);
+  }
+}
+
+function loop(now) {
+  const deltaMs = now - lastFrameTime;
+  lastFrameTime = now;
+  update(now, deltaMs);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+resetGame();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
+"""
+
+game_html = game_html.replace("__BG_COLOR__", config_tema["bg"]).replace("__CONFIG_JSON__", payload_json)
+
+components.html(game_html, height=660)
