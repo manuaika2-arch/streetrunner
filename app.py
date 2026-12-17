@@ -59,11 +59,11 @@ skin_acessorio = st.sidebar.selectbox(
     index=0,
 )
 
-# Mapeamento de parâmetros via Python (obstáculos mais espaçados)
+# Mapeamento de parâmetros via Python (aceleração bem gradativa e limite de 2.5x)
 config_dificuldade = {
-    "Fácil": {"velocidade_base": 3.5, "aceleracao": 0.0008, "max_speed": 10.5, "spawn_ms": 2300},
-    "Normal": {"velocidade_base": 4.8, "aceleracao": 0.0014, "max_speed": 13.5, "spawn_ms": 1950},
-    "Difícil": {"velocidade_base": 6.5, "aceleracao": 0.0020, "max_speed": 16.0, "spawn_ms": 1600},
+    "Fácil": {"velocidade_base": 3.5, "aceleracao": 0.00018, "max_mult": 2.5, "spawn_ms": 2300},
+    "Normal": {"velocidade_base": 4.8, "aceleracao": 0.00028, "max_mult": 2.5, "spawn_ms": 1950},
+    "Difícil": {"velocidade_base": 6.5, "aceleracao": 0.00040, "max_mult": 2.5, "spawn_ms": 1600},
 }[dificuldade]
 
 config_tema = {
@@ -117,11 +117,14 @@ st.caption(
     f"Dificuldade: **{dificuldade}** | Tema: **{tema}** | Skin: **{skin_estilo} ({skin_cor})**"
 )
 
+max_speed_val = round(config_dificuldade["velocidade_base"] * config_dificuldade["max_mult"], 4)
+
 payload_json = json.dumps(
     {
         "baseSpeed": config_dificuldade["velocidade_base"],
         "accel": config_dificuldade["aceleracao"],
-        "maxSpeed": config_dificuldade["max_speed"],
+        "maxMult": config_dificuldade["max_mult"],
+        "maxSpeed": max_speed_val,
         "spawnMs": config_dificuldade["spawn_ms"],
         "colors": config_tema,
         "skin": {
@@ -462,6 +465,11 @@ startHighscoreEl.textContent = highscore;
 let state;
 let lastFrameTime = performance.now();
 
+function getCurrentSpeedMultiplier() {
+  const mult = state.speed / CONFIG.baseSpeed;
+  return Math.min(CONFIG.maxMult || 2.5, mult);
+}
+
 function updatePauseButton() {
   if (state && state.paused) {
     pauseBtn.textContent = "▶️ Retomar";
@@ -639,41 +647,39 @@ startOverlay.addEventListener("click", handleScreenTapOrClick);
 gameoverOverlay.addEventListener("click", handleScreenTapOrClick);
 canvas.addEventListener("click", handleScreenTapOrClick);
 
-function canSpawnCarAt(lane, carY, carH) {
-  // Nunca spawnar carro se houver moto ativa/próxima na tela
+function canSpawnHeavyAt(lane, obsY, obsH) {
   for (const o of state.obstacles) {
     if (o.type === "bike") {
       return false;
     }
   }
 
-  // Nunca deixar 3 carros na mesma linha horizontal (mesma faixa aproximada de Y)
-  const carCenterY = carY + carH / 2;
-  const carsOnSameRow = state.obstacles.filter((o) => {
-    if (o.type !== "car" || o.lane === lane) return false;
+  const obsCenterY = obsY + obsH / 2;
+  const heavyOnSameRow = state.obstacles.filter((o) => {
+    if ((o.type !== "car" && o.type !== "truck") || o.lane === lane) return false;
     const otherCenterY = o.y + o.h / 2;
-    return Math.abs(otherCenterY - carCenterY) < 120;
+    return Math.abs(otherCenterY - obsCenterY) < 135;
   });
 
-  return carsOnSameRow.length < 2;
+  return heavyOnSameRow.length < 2;
 }
 
 function canSpawnBike() {
-  // Nunca spawnar moto ao mesmo tempo que houver carro na tela
-  return !state.obstacles.some((o) => o.type === "car");
+  return !state.obstacles.some((o) => o.type === "car" || o.type === "truck");
 }
 
 function spawnObstacle() {
   const lane = Math.floor(Math.random() * 3);
   const rand = Math.random();
 
-  // Mais carros ao jogo (44%), motos em movimento (16%), barreiras (40%)
   let desiredType = "car";
-  if (rand < 0.44) {
+  if (rand < 0.30) {
     desiredType = "car";
-  } else if (rand < 0.60) {
+  } else if (rand < 0.48) {
+    desiredType = "truck";
+  } else if (rand < 0.62) {
     desiredType = "bike";
-  } else if (rand < 0.74) {
+  } else if (rand < 0.75) {
     desiredType = "low_barrier";
   } else if (rand < 0.88) {
     desiredType = "high_barrier";
@@ -685,20 +691,25 @@ function spawnObstacle() {
   let w = 64, h = 104;
   let movingSpeed = 0;
 
-  if (desiredType === "car") {
+  if (desiredType === "truck") {
+    w = 72; h = 136;
+    const spawnY = -h - 30;
+    if (!canSpawnHeavyAt(lane, spawnY, h)) {
+      type = Math.random() < 0.5 ? "low_barrier" : "high_barrier";
+      w = 72; h = 28;
+    }
+  } else if (desiredType === "car") {
     w = 64; h = 104;
     const spawnY = -h - 30;
-    if (!canSpawnCarAt(lane, spawnY, h)) {
-      // Alterna para uma barreira em vez de quebrar a regra de 3 carros ou moto
+    if (!canSpawnHeavyAt(lane, spawnY, h)) {
       type = Math.random() < 0.5 ? "low_barrier" : "high_barrier";
       w = 72; h = 28;
     }
   } else if (desiredType === "bike") {
     if (!canSpawnBike()) {
-      // Se já há carro na tela, spawna outro carro respeitando o limite de 2 na mesma linha
       w = 64; h = 104;
       const spawnY = -h - 30;
-      if (canSpawnCarAt(lane, spawnY, h)) {
+      if (canSpawnHeavyAt(lane, spawnY, h)) {
         type = "car";
       } else {
         type = "low_barrier";
@@ -732,9 +743,9 @@ function isCoinPositionSafe(lane, coinY, coinR) {
   for (const o of state.obstacles) {
     if (o.lane !== lane) continue;
 
-    if (o.type === "car" || o.type === "bike") {
-      const marginTop = o.type === "bike" ? 190 : 95;
-      const marginBottom = o.type === "bike" ? 130 : 85;
+    if (o.type === "car" || o.type === "truck" || o.type === "bike") {
+      const marginTop = o.type === "bike" ? 190 : (o.type === "truck" ? 115 : 95);
+      const marginBottom = o.type === "bike" ? 130 : (o.type === "truck" ? 105 : 85);
       const zoneTop = o.y - marginTop;
       const zoneBottom = o.y + o.h + marginBottom;
       if (coinY + coinR > zoneTop && coinY - coinR < zoneBottom) {
@@ -788,7 +799,8 @@ function update(now, deltaMs) {
   }
 
   if (state.speed < CONFIG.maxSpeed) {
-    state.speed = Math.min(CONFIG.maxSpeed, state.speed + CONFIG.accel);
+    const frameFactor = Math.min(2.0, Math.max(0.25, deltaMs / 16.667));
+    state.speed = Math.min(CONFIG.maxSpeed, state.speed + CONFIG.accel * frameFactor);
   }
 
   state.score += state.speed * 0.08;
@@ -890,7 +902,7 @@ function update(now, deltaMs) {
 
     let blockedByTraffic = false;
     for (const o of state.obstacles) {
-      if ((o.type === "car" || o.type === "bike") && o.lane === c.lane) {
+      if ((o.type === "car" || o.type === "truck" || o.type === "bike") && o.lane === c.lane) {
         const hitCoin =
           Math.abs(c.x - o.x) < o.w / 2 + c.r &&
           c.y + c.r > o.y &&
@@ -919,7 +931,7 @@ function update(now, deltaMs) {
 
   scoreEl.textContent = Math.floor(state.score);
   coinsEl.textContent = state.coins;
-  speedMultEl.textContent = (state.speed / CONFIG.baseSpeed).toFixed(1) + "x";
+  speedMultEl.textContent = getCurrentSpeedMultiplier().toFixed(1) + "x";
 }
 
 function drawUpArrow(x, y, size, color) {
@@ -1019,7 +1031,29 @@ function draw() {
   }
 
   for (const o of state.obstacles) {
-    if (o.type === "car") {
+    if (o.type === "truck") {
+      // Baú / carga do caminhão
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(o.x - o.w / 2 + 2, o.y, o.w - 4, o.h - 34);
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(o.x - o.w / 2 + 2, o.y, o.w - 4, o.h - 34);
+
+      // Faixa decorativa na carga
+      ctx.fillStyle = CONFIG.colors.train;
+      ctx.fillRect(o.x - o.w / 2 + 6, o.y + 24, o.w - 12, 12);
+
+      // Cabine frontal do caminhão
+      ctx.fillStyle = CONFIG.colors.train;
+      ctx.fillRect(o.x - o.w / 2, o.y + o.h - 34, o.w, 34);
+
+      // Para-brisa e faróis
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(o.x - o.w / 2 + 8, o.y + o.h - 28, o.w - 16, 12);
+      ctx.fillStyle = "#fde047";
+      ctx.fillRect(o.x - o.w / 2 + 7, o.y + o.h - 10, 14, 6);
+      ctx.fillRect(o.x + o.w / 2 - 21, o.y + o.h - 10, 14, 6);
+    } else if (o.type === "car") {
       ctx.fillStyle = CONFIG.colors.train;
       ctx.fillRect(o.x - o.w / 2, o.y, o.w, o.h);
 
