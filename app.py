@@ -320,18 +320,19 @@ function spawnObstacle() {
   const lane = Math.floor(Math.random() * 3);
   const rand = Math.random();
 
-  // Carros (50%), barreira baixa [pular] (17%), barreira alta [rolar] (17%), barreira dupla [pular ou rolar] (16%)
+  // Carros parados/lentos (30%), motos em movimento (22%), barreira baixa (16%), barreira alta (16%), barreira dupla (16%)
   let type = "car";
   let w = 64, h = 104;
-  let oncomingSpeed = 0;
+  let movingSpeed = 0;
 
-  if (rand < 0.50) {
+  if (rand < 0.30) {
     type = "car";
     w = 64; h = 104;
-    if (Math.random() < 0.55) {
-      oncomingSpeed = 2.4;
-    }
-  } else if (rand < 0.67) {
+  } else if (rand < 0.52) {
+    type = "bike";
+    w = 36; h = 68;
+    movingSpeed = 2.9;
+  } else if (rand < 0.68) {
     type = "low_barrier";
     w = 72; h = 28;
   } else if (rand < 0.84) {
@@ -345,7 +346,7 @@ function spawnObstacle() {
   state.obstacles.push({
     lane,
     type,
-    oncomingSpeed,
+    movingSpeed,
     x: LANE_CENTERS[lane],
     y: -h - 30,
     w,
@@ -437,7 +438,7 @@ function update(now, deltaMs) {
 
   for (let i = state.obstacles.length - 1; i >= 0; i--) {
     const o = state.obstacles[i];
-    o.y += state.speed + (o.oncomingSpeed || 0);
+    o.y += state.speed + (o.movingSpeed || 0);
 
     const oLeft = o.x - o.w / 2;
     const oRight = o.x + o.w / 2;
@@ -541,7 +542,6 @@ function draw() {
 
   for (const o of state.obstacles) {
     if (o.type === "car") {
-      const isOncoming = (o.oncomingSpeed || 0) > 0;
       ctx.fillStyle = CONFIG.colors.train;
       ctx.fillRect(o.x - o.w / 2, o.y, o.w, o.h);
 
@@ -550,20 +550,38 @@ function draw() {
       ctx.fillStyle = "rgba(255,255,255,0.16)";
       ctx.fillRect(o.x - o.w / 2 + 10, o.y + 38, o.w - 20, 38);
 
-      ctx.fillStyle = isOncoming ? "#fef08a" : "#fde047";
+      ctx.fillStyle = "#fde047";
       ctx.fillRect(o.x - o.w / 2 + 8, o.y + o.h - 12, 14, 7);
       ctx.fillRect(o.x + o.w / 2 - 22, o.y + o.h - 12, 14, 7);
+    } else if (o.type === "bike") {
+      // Moto em movimento: corpo estreito, guidão, farol e setas de velocidade
+      ctx.fillStyle = CONFIG.colors.train;
+      ctx.beginPath();
+      ctx.roundRect(o.x - o.w / 2 + 5, o.y + 8, o.w - 10, o.h - 14, 8);
+      ctx.fill();
 
-      if (isOncoming) {
-        ctx.strokeStyle = "#fef08a";
-        ctx.lineWidth = 2.5;
-        ctx.strokeRect(o.x - o.w / 2, o.y, o.w, o.h);
-        // Chevrons indicando avanço rápido de frente
-        drawDownArrow(o.x, o.y + 52, 7, "#fef08a");
-        drawDownArrow(o.x, o.y + 66, 7, "#fef08a");
-      }
+      // Guidão
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(o.x - o.w / 2 - 2, o.y + o.h - 18);
+      ctx.lineTo(o.x + o.w / 2 + 2, o.y + o.h - 18);
+      ctx.stroke();
+
+      // Farol dianteiro
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath();
+      ctx.arc(o.x, o.y + o.h - 6, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Contorno de destaque e setas de movimento
+      ctx.strokeStyle = "#fef08a";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(o.x - o.w / 2 + 3, o.y + 6, o.w - 6, o.h - 10);
+      drawDownArrow(o.x, o.y + 22, 5.5, "#fef08a");
+      drawDownArrow(o.x, o.y + 34, 5.5, "#fef08a");
     } else if (o.type === "low_barrier") {
-      // Barreira baixa (pular): base larga + setas para cima
       ctx.fillStyle = CONFIG.colors.barrier;
       ctx.fillRect(o.x - o.w / 2, o.y, o.w, o.h);
       ctx.strokeStyle = "#ffffff";
@@ -573,15 +591,12 @@ function draw() {
       drawUpArrow(o.x - 14, o.y + o.h / 2, 7, "#0f172a");
       drawUpArrow(o.x + 14, o.y + o.h / 2, 7, "#0f172a");
     } else if (o.type === "high_barrier") {
-      // Barreira alta (rolar): traves superiores + colunas laterais com vão livre embaixo + setas para baixo
       ctx.fillStyle = CONFIG.colors.barrier;
       ctx.fillRect(o.x - o.w / 2, o.y, o.w, o.h * 0.65);
 
-      // Colunas laterais indicando passagem por baixo
       ctx.fillRect(o.x - o.w / 2, o.y + o.h * 0.65, 8, o.h * 0.35);
       ctx.fillRect(o.x + o.w / 2 - 8, o.y + o.h * 0.65, 8, o.h * 0.35);
 
-      // Área pontilhada de passagem baixa
       ctx.save();
       ctx.setLineDash([4, 3]);
       ctx.strokeStyle = "#ffffff";
@@ -592,20 +607,16 @@ function draw() {
       drawDownArrow(o.x - 14, o.y + o.h * 0.33, 7, "#0f172a");
       drawDownArrow(o.x + 14, o.y + o.h * 0.33, 7, "#0f172a");
     } else if (o.type === "hybrid_barrier") {
-      // Obstáculo duplo (pular OU rolar): dois segmentos separados com canal central/lateral visual
       ctx.fillStyle = CONFIG.colors.barrier;
       ctx.fillRect(o.x - o.w / 2, o.y, o.w, 16);
       ctx.fillRect(o.x - o.w / 2, o.y + o.h - 14, o.w, 14);
 
-      // Laterais conectoras
       ctx.fillRect(o.x - o.w / 2, o.y + 16, 7, o.h - 30);
       ctx.fillRect(o.x + o.w / 2 - 7, o.y + 16, 7, o.h - 30);
 
-      // Faixa central de dupla opção
       ctx.fillStyle = "rgba(255,255,255,0.16)";
       ctx.fillRect(o.x - o.w / 2 + 9, o.y + 16, o.w - 18, o.h - 30);
 
-      // Seta para cima no topo e seta para baixo na base
       drawUpArrow(o.x, o.y + 8, 6, "#0f172a");
       drawDownArrow(o.x, o.y + o.h - 7, 6, "#0f172a");
     }
@@ -640,110 +651,3 @@ function draw() {
     ctx.strokeStyle = "rgba(255, 255, 255, " + (0.6 - jumpRatio * 0.7) + ")";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 14 + jumpRatio * 24, 5 + jumpRatio * 9, 0, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  ctx.save();
-  ctx.translate(p.x, p.y);
-
-  if (p.jumping) {
-    const pulse = 1.08 + jumpRatio * 0.14;
-    ctx.scale(pulse, pulse);
-
-    ctx.fillStyle = CONFIG.colors.player;
-    ctx.fillRect(-17, -16, 34, 34);
-
-    ctx.strokeStyle = CONFIG.colors.player;
-    ctx.lineWidth = 6;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(-17, -10);
-    ctx.lineTo(-26, -24);
-    ctx.moveTo(17, -10);
-    ctx.lineTo(26, -24);
-    ctx.stroke();
-
-    ctx.fillStyle = "#fde68a";
-    ctx.beginPath();
-    ctx.arc(0, -24, 12, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (p.sliding) {
-    ctx.scale(1.36, 0.56);
-
-    ctx.fillStyle = CONFIG.colors.player;
-    ctx.fillRect(-22, -6, 44, 24);
-
-    ctx.fillStyle = "#fde68a";
-    ctx.beginPath();
-    ctx.arc(16, 2, 11, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = "rgba(255,255,255,0.65)";
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(0, 6, 26, Math.PI * 0.15, Math.PI * 0.85);
-    ctx.stroke();
-  } else {
-    const bob = Math.sin(p.runPhase) * 2.5;
-    ctx.fillStyle = CONFIG.colors.player;
-    ctx.fillRect(-18, -18 + bob, 36, 38);
-
-    ctx.fillStyle = "#fde68a";
-    ctx.beginPath();
-    ctx.arc(0, -24 + bob, 12, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.restore();
-
-  // Camada sem texto para estado de pausa (ícone visual de pausa)
-  if (state.paused && !state.gameOver) {
-    ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#fde047";
-    const barW = 14;
-    const barH = 48;
-    const centerY = canvas.height / 2 - barH / 2;
-    ctx.fillRect(canvas.width / 2 - 22, centerY, barW, barH);
-    ctx.fillRect(canvas.width / 2 + 8, centerY, barW, barH);
-  }
-
-  // Camada sem texto para game over (ícone visual de reiniciar)
-  if (state.gameOver) {
-    ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    ctx.save();
-    ctx.translate(canvas.width / 2, canvas.height / 2);
-    ctx.strokeStyle = "#f87171";
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(-22, -22);
-    ctx.lineTo(22, 22);
-    ctx.moveTo(22, -22);
-    ctx.lineTo(-22, 22);
-    ctx.stroke();
-    ctx.restore();
-  }
-}
-
-function loop(now) {
-  const deltaMs = now - lastFrameTime;
-  lastFrameTime = now;
-  update(now, deltaMs);
-  draw();
-  requestAnimationFrame(loop);
-}
-
-resetGame();
-requestAnimationFrame(loop);
-</script>
-</body>
-</html>
-"""
-
-game_html = game_html.replace("__BG_COLOR__", config_tema["bg"]).replace("__CONFIG_JSON__", payload_json)
-
-components.html(game_html, height=660)
