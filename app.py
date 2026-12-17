@@ -24,11 +24,11 @@ tema = st.sidebar.selectbox(
     index=0,
 )
 
-# Mapeamento de parâmetros via Python (mais tempo de reação entre obstáculos)
+# Mapeamento de parâmetros via Python (obstáculos mais espaçados)
 config_dificuldade = {
-    "Fácil": {"velocidade_base": 3.5, "aceleracao": 0.0008, "max_speed": 10.5, "spawn_ms": 1950},
-    "Normal": {"velocidade_base": 4.8, "aceleracao": 0.0014, "max_speed": 13.5, "spawn_ms": 1650},
-    "Difícil": {"velocidade_base": 6.5, "aceleracao": 0.0020, "max_speed": 16.0, "spawn_ms": 1350},
+    "Fácil": {"velocidade_base": 3.5, "aceleracao": 0.0008, "max_speed": 10.5, "spawn_ms": 2300},
+    "Normal": {"velocidade_base": 4.8, "aceleracao": 0.0014, "max_speed": 13.5, "spawn_ms": 1950},
+    "Difícil": {"velocidade_base": 6.5, "aceleracao": 0.0020, "max_speed": 16.0, "spawn_ms": 1600},
 }[dificuldade]
 
 config_tema = {
@@ -291,13 +291,15 @@ canvas.addEventListener("click", () => {
 function spawnObstacle() {
   const lane = Math.floor(Math.random() * 3);
   const rand = Math.random();
-  let type = "train";
-  let w = 68, h = 115;
 
-  if (rand < 0.35) {
+  // Maior frequência de carros/veículos (55%), barreira baixa (22.5%) e barreira alta (22.5%)
+  let type = "car";
+  let w = 64, h = 104;
+
+  if (rand >= 0.55 && rand < 0.775) {
     type = "low_barrier";
     w = 72; h = 26;
-  } else if (rand < 0.65) {
+  } else if (rand >= 0.775) {
     type = "high_barrier";
     w = 76; h = 34;
   }
@@ -306,7 +308,7 @@ function spawnObstacle() {
     lane,
     type,
     x: LANE_CENTERS[lane],
-    y: -h - 20,
+    y: -h - 30,
     w,
     h
   });
@@ -377,8 +379,8 @@ function update(now) {
     if (pt.alpha <= 0) state.particles.splice(i, 1);
   }
 
-  // Intervalo maior entre obstáculos para ampliar o tempo de reação
-  const spawnInterval = Math.max(750, CONFIG.spawnMs - state.speed * 22);
+  // Espaçamento maior entre obstáculos mesmo em velocidades altas
+  const spawnInterval = Math.max(920, CONFIG.spawnMs - state.speed * 18);
   if (now - state.lastSpawn > spawnInterval) {
     spawnObstacle();
     state.lastSpawn = now;
@@ -472,18 +474,21 @@ function draw() {
   }
 
   for (const o of state.obstacles) {
-    ctx.fillStyle = o.type === "train" ? CONFIG.colors.train : CONFIG.colors.barrier;
+    ctx.fillStyle = o.type === "car" ? CONFIG.colors.train : CONFIG.colors.barrier;
     ctx.fillRect(o.x - o.w / 2, o.y, o.w, o.h);
 
     ctx.fillStyle = "#fff";
     ctx.font = "bold 11px sans-serif";
     ctx.textAlign = "center";
-    if (o.type === "train") {
-      ctx.fillStyle = "#1e293b";
-      ctx.fillRect(o.x - o.w / 2 + 8, o.y + 10, o.w - 16, 22);
+    if (o.type === "car") {
+      // Detalhes visuais de carro (para-brisa, teto e faróis)
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(o.x - o.w / 2 + 8, o.y + 16, o.w - 16, 18);
+      ctx.fillStyle = "rgba(255,255,255,0.16)";
+      ctx.fillRect(o.x - o.w / 2 + 10, o.y + 38, o.w - 20, 38);
       ctx.fillStyle = "#fde047";
-      ctx.fillRect(o.x - o.w / 2 + 10, o.y + o.h - 14, 14, 8);
-      ctx.fillRect(o.x + o.w / 2 - 24, o.y + o.h - 14, 14, 8);
+      ctx.fillRect(o.x - o.w / 2 + 8, o.y + o.h - 12, 14, 7);
+      ctx.fillRect(o.x + o.w / 2 - 22, o.y + o.h - 12, 14, 7);
     } else if (o.type === "low_barrier") {
       ctx.strokeStyle = "#fff";
       ctx.lineWidth = 2;
