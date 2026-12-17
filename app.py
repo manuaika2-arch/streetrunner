@@ -69,7 +69,7 @@ st.sidebar.markdown(
 - **⬆️** ou **W**: Pular (setas ▲▲ na barreira baixa ou dupla)
 - **⬇️** ou **S**: Rolar (setas ▼▼ na barreira alta ou dupla)
 - **P** ou **Esc**: Pausar / Retomar
-- **Espaço**: Reiniciar após colisão
+- **Qualquer tecla**: Reiniciar após colisão
 """
 )
 
@@ -293,16 +293,20 @@ function slide() {
   }
 }
 
+const IGNORED_RESTART_KEYS = new Set(["Shift", "Control", "Alt", "Meta"]);
+
 window.addEventListener("keydown", (e) => {
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(e.key)) {
     e.preventDefault();
   }
-  if (e.key === "p" || e.key === "P" || e.key === "Escape") {
-    togglePause();
+  if (state.gameOver) {
+    if (!IGNORED_RESTART_KEYS.has(e.key)) {
+      resetGame();
+    }
     return;
   }
-  if (state.gameOver && e.key === " ") {
-    resetGame();
+  if (e.key === "p" || e.key === "P" || e.key === "Escape") {
+    togglePause();
     return;
   }
   if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") moveLeft();
@@ -320,7 +324,6 @@ function spawnObstacle() {
   const lane = Math.floor(Math.random() * 3);
   const rand = Math.random();
 
-  // Carros parados/lentos (30%), motos em movimento (22%), barreira baixa (16%), barreira alta (16%), barreira dupla (16%)
   let type = "car";
   let w = 64, h = 104;
   let movingSpeed = 0;
@@ -354,15 +357,57 @@ function spawnObstacle() {
   });
 }
 
+function isCoinPositionSafe(lane, coinY, coinR) {
+  for (const o of state.obstacles) {
+    if (o.lane !== lane) continue;
+
+    // Evita moedas sobre/sob carros ou na trajetória de motos em movimento
+    if (o.type === "car" || o.type === "bike") {
+      const marginTop = o.type === "bike" ? 190 : 95;
+      const marginBottom = o.type === "bike" ? 130 : 85;
+      const zoneTop = o.y - marginTop;
+      const zoneBottom = o.y + o.h + marginBottom;
+      if (coinY + coinR > zoneTop && coinY - coinR < zoneBottom) {
+        return false;
+      }
+    } else {
+      // Evita moedas coladas em barreiras
+      const zoneTop = o.y - 55;
+      const zoneBottom = o.y + o.h + 55;
+      if (coinY + coinR > zoneTop && coinY - coinR < zoneBottom) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 function spawnCoinLine() {
-  const lane = Math.floor(Math.random() * 3);
-  for (let i = 0; i < 4; i++) {
-    state.coinItems.push({
-      lane,
-      x: LANE_CENTERS[lane],
-      y: -30 - i * 44,
-      r: 11
-    });
+  const candidateLanes = [0, 1, 2].sort(() => Math.random() - 0.5);
+  const coinR = 11;
+
+  for (const lane of candidateLanes) {
+    const lineItems = [];
+    let allSafe = true;
+
+    for (let i = 0; i < 4; i++) {
+      const coinY = -30 - i * 44;
+      if (!isCoinPositionSafe(lane, coinY, coinR)) {
+        allSafe = false;
+        break;
+      }
+      lineItems.push({
+        lane,
+        x: LANE_CENTERS[lane],
+        y: coinY,
+        r: coinR
+      });
+    }
+
+    if (allSafe && lineItems.length > 0) {
+      state.coinItems.push(...lineItems);
+      return;
+    }
   }
 }
 
@@ -467,9 +512,30 @@ function update(now, deltaMs) {
     if (o.y > canvas.height + 50) state.obstacles.splice(i, 1);
   }
 
+  // Remove moedas que forem alcançadas por carros ou motos em movimento
   for (let i = state.coinItems.length - 1; i >= 0; i--) {
     const c = state.coinItems[i];
     c.y += state.speed;
+
+    let blockedByTraffic = false;
+    for (const o of state.obstacles) {
+      if ((o.type === "car" || o.type === "bike") && o.lane === c.lane) {
+        const hitCoin =
+          Math.abs(c.x - o.x) < o.w / 2 + c.r &&
+          c.y + c.r > o.y &&
+          c.y - c.r < o.y + o.h;
+        if (hitCoin) {
+          blockedByTraffic = true;
+          break;
+        }
+      }
+    }
+
+    if (blockedByTraffic) {
+      state.coinItems.splice(i, 1);
+      continue;
+    }
+
     const dist = Math.hypot(c.x - p.x, c.y - p.y);
     if (dist < 32) {
       state.coins++;
@@ -554,13 +620,11 @@ function draw() {
       ctx.fillRect(o.x - o.w / 2 + 8, o.y + o.h - 12, 14, 7);
       ctx.fillRect(o.x + o.w / 2 - 22, o.y + o.h - 12, 14, 7);
     } else if (o.type === "bike") {
-      // Moto em movimento: corpo estreito, guidão, farol e setas de velocidade
       ctx.fillStyle = CONFIG.colors.train;
       ctx.beginPath();
       ctx.roundRect(o.x - o.w / 2 + 5, o.y + 8, o.w - 10, o.h - 14, 8);
       ctx.fill();
 
-      // Guidão
       ctx.strokeStyle = "#f8fafc";
       ctx.lineWidth = 4;
       ctx.lineCap = "round";
@@ -569,13 +633,11 @@ function draw() {
       ctx.lineTo(o.x + o.w / 2 + 2, o.y + o.h - 18);
       ctx.stroke();
 
-      // Farol dianteiro
       ctx.fillStyle = "#fef08a";
       ctx.beginPath();
       ctx.arc(o.x, o.y + o.h - 6, 5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Contorno de destaque e setas de movimento
       ctx.strokeStyle = "#fef08a";
       ctx.lineWidth = 2;
       ctx.strokeRect(o.x - o.w / 2 + 3, o.y + 6, o.w - 6, o.h - 10);
@@ -731,7 +793,7 @@ function draw() {
     ctx.fillText("Pontuação: " + Math.floor(state.score), canvas.width / 2, canvas.height / 2 + 18);
     ctx.font = "14px sans-serif";
     ctx.fillStyle = "#94a3b8";
-    ctx.fillText("Clique na tela ou aperte ESPAÇO", canvas.width / 2, canvas.height / 2 + 52);
+    ctx.fillText("Clique na tela ou aperte qualquer tecla", canvas.width / 2, canvas.height / 2 + 52);
   }
 }
 
