@@ -4,10 +4,24 @@ import streamlit.components.v1 as components
 
 # Configuração da página
 st.set_page_config(
-    page_title="Subway Python Runner",
+    page_title="Street Runner",
     page_icon="🏃",
     layout="centered",
 )
+
+ESTILOS_SKIN = ["Comum", "Clássico", "Esportivo", "Ninja"]
+ACESSORIOS_SKIN = ["Nenhum", "Boné", "Faixa", "Óculos"]
+
+CORES_SKIN = {
+    "Vermelho": {"body": "#ef4444", "accent": "#fecaca"},
+    "Laranja": {"body": "#f97316", "accent": "#fed7aa"},
+    "Amarelo": {"body": "#eab308", "accent": "#fef08a"},
+    "Verde": {"body": "#10b981", "accent": "#a7f3d0"},
+    "Azul": {"body": "#3b82f6", "accent": "#bfdbfe"},
+    "Roxo": {"body": "#a855f7", "accent": "#e9d5ff"},
+    "Rosa": {"body": "#ec4899", "accent": "#fbcfe8"},
+    "Preto": {"body": "#1e293b", "accent": "#94a3b8"},
+}
 
 # --- SIDEBAR (Controles em Python) ---
 st.sidebar.title("⚙️ Configurações do Jogo")
@@ -29,19 +43,19 @@ st.sidebar.subheader("🧥 Personalizar Skin")
 
 skin_estilo = st.sidebar.selectbox(
     "Estilo da Skin",
-    ["Clássico", "Esportivo", "Ninja"],
+    ESTILOS_SKIN,
     index=0,
 )
 
 skin_cor = st.sidebar.selectbox(
     "Cor Principal",
-    ["Laranja", "Ciano", "Esmeralda", "Rosa Neon", "Ouro"],
-    index=0,
+    list(CORES_SKIN.keys()),
+    index=1,
 )
 
 skin_acessorio = st.sidebar.selectbox(
-    "Detalhe Visual",
-    ["Boné", "Faixa", "Óculos"],
+    "Acessório / Detalhe",
+    ACESSORIOS_SKIN,
     index=0,
 )
 
@@ -82,20 +96,13 @@ config_tema = {
     },
 }[tema]
 
-cores_skin = {
-    "Laranja": {"body": "#f97316", "accent": "#fed7aa"},
-    "Ciano": {"body": "#06b6d4", "accent": "#a5f3fc"},
-    "Esmeralda": {"body": "#10b981", "accent": "#a7f3d0"},
-    "Rosa Neon": {"body": "#ec4899", "accent": "#fbcfe8"},
-    "Ouro": {"body": "#eab308", "accent": "#fef08a"},
-}
-
 st.sidebar.markdown("---")
 st.sidebar.markdown(
     """
 ### 🎮 Controles
-- **Espaço**: Iniciar na tela inicial
-- **Qualquer tecla**: Reiniciar após colisão
+- **Espaço** ou **Toque/Clique**: Iniciar na tela inicial
+- **Toque/Clique**: Retomar quando pausado
+- **Qualquer tecla** ou **Toque/Clique**: Reiniciar após colisão
 - **H** ou **Botão Tela Inicial**: Voltar à tela inicial após colisão
 - **⬅️ / ➡️** ou **A / D**: Trocar de trilho
 - **⬆️** ou **W**: Pular (setas ▲▲ na barreira baixa ou dupla)
@@ -105,7 +112,7 @@ st.sidebar.markdown(
 )
 
 # --- TÍTULO ---
-st.title("🏃 Subway Python Runner")
+st.title("🏃 Street Runner")
 st.caption(
     f"Dificuldade: **{dificuldade}** | Tema: **{tema}** | Skin: **{skin_estilo} ({skin_cor})**"
 )
@@ -120,15 +127,15 @@ payload_json = json.dumps(
         "skin": {
             "style": skin_estilo,
             "colorName": skin_cor,
-            "body": cores_skin[skin_cor]["body"],
-            "accent": cores_skin[skin_cor]["accent"],
+            "body": CORES_SKIN[skin_cor]["body"],
+            "accent": CORES_SKIN[skin_cor]["accent"],
             "accessory": skin_acessorio,
         },
         "skinOptions": {
-            "styles": ["Clássico", "Esportivo", "Ninja"],
-            "colors": list(cores_skin.keys()),
-            "accessories": ["Boné", "Faixa", "Óculos"],
-            "palette": cores_skin,
+            "styles": ESTILOS_SKIN,
+            "colors": list(CORES_SKIN.keys()),
+            "accessories": ACESSORIOS_SKIN,
+            "palette": CORES_SKIN,
         },
     }
 )
@@ -172,6 +179,7 @@ game_html = """<!DOCTYPE html>
     border: 2px solid #334155;
     border-radius: 0 0 10px 10px;
     cursor: pointer;
+    touch-action: manipulation;
   }
   #start-overlay {
     position: absolute;
@@ -185,8 +193,9 @@ game_html = """<!DOCTYPE html>
     justify-content: center;
     padding: 20px;
     text-align: center;
-    gap: 14px;
+    gap: 12px;
     z-index: 5;
+    cursor: pointer;
   }
   #start-overlay.hidden {
     display: none;
@@ -201,7 +210,7 @@ game_html = """<!DOCTYPE html>
     background: rgba(30, 41, 59, 0.9);
     border: 1px solid #475569;
     border-radius: 10px;
-    padding: 10px 18px;
+    padding: 8px 16px;
     font-size: 15px;
     font-weight: 700;
     color: #fde047;
@@ -209,16 +218,17 @@ game_html = """<!DOCTYPE html>
   .skin-menu {
     width: 100%;
     max-width: 350px;
-    background: rgba(15, 23, 42, 0.95);
+    background: rgba(15, 23, 42, 0.96);
     border: 1px solid #475569;
     border-radius: 12px;
     padding: 12px 14px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 9px;
+    cursor: default;
   }
   .skin-menu-title {
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 700;
     color: #cbd5e1;
     text-transform: uppercase;
@@ -252,12 +262,12 @@ game_html = """<!DOCTYPE html>
     background: rgba(250, 204, 21, 0.14);
     border: 1px solid rgba(250, 204, 21, 0.5);
     color: #fde047;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 700;
     animation: pulseHint 1.4s ease-in-out infinite;
   }
   @keyframes pulseHint {
-    0%, 100% { transform: scale(1); opacity: 0.9; }
+    0%, 100% { transform: scale(1); opacity: 0.92; }
     50% { transform: scale(1.03); opacity: 1; }
   }
   #gameover-overlay {
@@ -274,6 +284,7 @@ game_html = """<!DOCTYPE html>
     text-align: center;
     gap: 12px;
     z-index: 6;
+    cursor: pointer;
   }
   #gameover-overlay.visible {
     display: flex;
@@ -343,7 +354,7 @@ game_html = """<!DOCTYPE html>
     <canvas id="game" width="420" height="540"></canvas>
 
     <div id="start-overlay">
-      <div class="start-title">🏃 SUBWAY RUNNER</div>
+      <div class="start-title">🏃 STREET RUNNER</div>
       <div class="record-box">🥇 Recorde: <span id="start-highscore">0</span></div>
 
       <div class="skin-menu" onclick="event.stopPropagation()">
@@ -351,6 +362,7 @@ game_html = """<!DOCTYPE html>
         <div class="skin-row">
           <label for="skin-style-select">Estilo</label>
           <select id="skin-style-select" onchange="applySkinSelection()">
+            <option value="Comum">Comum</option>
             <option value="Clássico">Clássico</option>
             <option value="Esportivo">Esportivo</option>
             <option value="Ninja">Ninja</option>
@@ -359,16 +371,20 @@ game_html = """<!DOCTYPE html>
         <div class="skin-row">
           <label for="skin-color-select">Cor</label>
           <select id="skin-color-select" onchange="applySkinSelection()">
+            <option value="Vermelho">Vermelho</option>
             <option value="Laranja">Laranja</option>
-            <option value="Ciano">Ciano</option>
-            <option value="Esmeralda">Esmeralda</option>
-            <option value="Rosa Neon">Rosa Neon</option>
-            <option value="Ouro">Ouro</option>
+            <option value="Amarelo">Amarelo</option>
+            <option value="Verde">Verde</option>
+            <option value="Azul">Azul</option>
+            <option value="Roxo">Roxo</option>
+            <option value="Rosa">Rosa</option>
+            <option value="Preto">Preto</option>
           </select>
         </div>
         <div class="skin-row">
-          <label for="skin-acc-select">Detalhe</label>
+          <label for="skin-acc-select">Acessório</label>
           <select id="skin-acc-select" onchange="applySkinSelection()">
+            <option value="Nenhum">Nenhum</option>
             <option value="Boné">Boné</option>
             <option value="Faixa">Faixa</option>
             <option value="Óculos">Óculos</option>
@@ -376,13 +392,13 @@ game_html = """<!DOCTYPE html>
         </div>
       </div>
 
-      <div class="press-key-hint">Aperte ESPAÇO para iniciar</div>
+      <div class="press-key-hint">Aperte ESPAÇO ou toque na tela para iniciar</div>
     </div>
 
     <div id="gameover-overlay">
       <div class="go-title">GAME OVER</div>
       <div class="go-score">Pontuação: <span id="go-score-value">0</span></div>
-      <div class="go-hint">Clique na tela ou aperte qualquer tecla</div>
+      <div class="go-hint">Toque na tela ou aperte qualquer tecla</div>
       <button class="go-home-btn" onclick="event.stopPropagation(); goToHome();">🏠 Tela Inicial</button>
     </div>
   </div>
@@ -440,7 +456,7 @@ const LANE_CENTERS = [
   TRACK_LEFT + LANE_WIDTH * 2.5
 ];
 
-let highscore = Number(localStorage.getItem("subway_py_highscore") || 0);
+let highscore = Number(localStorage.getItem("street_runner_highscore") || localStorage.getItem("subway_py_highscore") || 0);
 highscoreEl.textContent = highscore;
 startHighscoreEl.textContent = highscore;
 
@@ -610,15 +626,19 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") slide();
 });
 
-gameoverOverlay.addEventListener("click", () => {
-  if (state.gameOver) resetGame(false);
-});
+function handleScreenTapOrClick() {
+  if (!state.started) {
+    startGame();
+  } else if (state.gameOver) {
+    resetGame(false);
+  } else if (state.paused) {
+    togglePause();
+  }
+}
 
-canvas.addEventListener("click", () => {
-  if (!state.started) startGame();
-  else if (state.gameOver) resetGame(false);
-  else if (state.paused) togglePause();
-});
+startOverlay.addEventListener("click", handleScreenTapOrClick);
+gameoverOverlay.addEventListener("click", handleScreenTapOrClick);
+canvas.addEventListener("click", handleScreenTapOrClick);
 
 function spawnObstacle() {
   const lane = Math.floor(Math.random() * 3);
@@ -803,7 +823,7 @@ function update(now, deltaMs) {
         gameoverOverlay.classList.add("visible");
         if (finalScore > highscore) {
           highscore = finalScore;
-          localStorage.setItem("subway_py_highscore", String(highscore));
+          localStorage.setItem("street_runner_highscore", String(highscore));
           highscoreEl.textContent = highscore;
           startHighscoreEl.textContent = highscore;
         }
@@ -878,8 +898,11 @@ function drawDownArrow(x, y, size, color) {
 function drawPlayerSkin(headY) {
   const headColor = SKIN.style === "Ninja" ? "#1e293b" : "#fde68a";
 
+  // Corpo / roupinha da cor principal
   ctx.fillStyle = SKIN.body;
-  if (SKIN.style === "Esportivo") {
+  if (SKIN.style === "Comum") {
+    ctx.fillRect(-18, -18, 36, 38);
+  } else if (SKIN.style === "Esportivo") {
     ctx.beginPath();
     ctx.roundRect(-19, -18, 38, 38, 6);
     ctx.fill();
@@ -894,11 +917,13 @@ function drawPlayerSkin(headY) {
     ctx.fillRect(-18, -18, 36, 38);
   }
 
+  // Cabeça
   ctx.fillStyle = headColor;
   ctx.beginPath();
   ctx.arc(0, headY, 12, 0, Math.PI * 2);
   ctx.fill();
 
+  // Acessório (somente quando não for "Nenhum")
   if (SKIN.accessory === "Boné") {
     ctx.fillStyle = SKIN.accent;
     ctx.beginPath();
@@ -1112,6 +1137,9 @@ function draw() {
     const centerY = canvas.height / 2 - barH / 2;
     ctx.fillRect(canvas.width / 2 - 22, centerY, barW, barH);
     ctx.fillRect(canvas.width / 2 + 8, centerY, barW, barH);
+    ctx.font = "bold 14px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Toque na tela para retomar", canvas.width / 2, centerY + barH + 28);
   }
 }
 
