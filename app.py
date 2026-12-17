@@ -68,6 +68,7 @@ st.sidebar.markdown(
 - **⬅️ / ➡️** ou **A / D**: Trocar de trilho
 - **⬆️** ou **W**: Pular (desviar de barreiras baixas)
 - **⬇️** ou **S**: Rolar (passar sob barreiras altas)
+- **P** ou **Esc**: Pausar / Retomar
 - **Espaço**: Reiniciar após colisão
 """
 )
@@ -124,19 +125,26 @@ game_html = """<!DOCTYPE html>
   .controls-row {
     margin-top: 10px;
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 8px;
   }
   .btn {
     background: #1e293b;
     color: #fff;
     border: 1px solid #475569;
-    padding: 8px 16px;
+    padding: 8px 14px;
     border-radius: 8px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: bold;
     cursor: pointer;
   }
   .btn:hover { background: #334155; }
+  .btn-pause.active {
+    background: #eab308;
+    color: #0f172a;
+    border-color: #fde047;
+  }
 </style>
 </head>
 <body>
@@ -153,6 +161,7 @@ game_html = """<!DOCTYPE html>
     <button class="btn" onclick="jump()">⬆️ Pular</button>
     <button class="btn" onclick="slide()">⬇️ Rolar</button>
     <button class="btn" onclick="moveRight()">➡️</button>
+    <button id="pause-btn" class="btn btn-pause" onclick="togglePause()">⏸️ Pausar</button>
   </div>
 
 <script>
@@ -163,6 +172,7 @@ const scoreEl = document.getElementById("score");
 const coinsEl = document.getElementById("coins");
 const speedMultEl = document.getElementById("speed-mult");
 const highscoreEl = document.getElementById("highscore");
+const pauseBtn = document.getElementById("pause-btn");
 
 const CONFIG = __CONFIG_JSON__;
 
@@ -178,10 +188,28 @@ let highscore = Number(localStorage.getItem("subway_py_highscore") || 0);
 highscoreEl.textContent = highscore;
 
 let state;
+let lastFrameTime = performance.now();
+
+function updatePauseButton() {
+  if (state && state.paused) {
+    pauseBtn.textContent = "▶️ Retomar";
+    pauseBtn.classList.add("active");
+  } else {
+    pauseBtn.textContent = "⏸️ Pausar";
+    pauseBtn.classList.remove("active");
+  }
+}
+
+function togglePause() {
+  if (!state || state.gameOver) return;
+  state.paused = !state.paused;
+  updatePauseButton();
+}
 
 function resetGame() {
   state = {
     running: true,
+    paused: false,
     gameOver: false,
     speed: CONFIG.baseSpeed,
     score: 0,
@@ -212,6 +240,7 @@ function resetGame() {
     }
   };
   speedMultEl.textContent = "1.0x";
+  updatePauseButton();
 }
 
 function spawnActionParticles(type) {
@@ -244,13 +273,13 @@ function spawnActionParticles(type) {
 }
 
 function moveLeft() {
-  if (state.player.lane > 0) state.player.lane--;
+  if (!state.paused && !state.gameOver && state.player.lane > 0) state.player.lane--;
 }
 function moveRight() {
-  if (state.player.lane < 2) state.player.lane++;
+  if (!state.paused && !state.gameOver && state.player.lane < 2) state.player.lane++;
 }
 function jump() {
-  if (!state.player.jumping && !state.gameOver) {
+  if (!state.paused && !state.player.jumping && !state.gameOver) {
     state.player.jumping = true;
     state.player.sliding = false;
     state.player.jumpTimer = state.player.jumpDuration;
@@ -260,7 +289,7 @@ function jump() {
   }
 }
 function slide() {
-  if (!state.player.sliding && !state.gameOver) {
+  if (!state.paused && !state.player.sliding && !state.gameOver) {
     state.player.sliding = true;
     state.player.jumping = false;
     state.player.slideTimer = state.player.slideDuration;
@@ -274,6 +303,10 @@ window.addEventListener("keydown", (e) => {
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(e.key)) {
     e.preventDefault();
   }
+  if (e.key === "p" || e.key === "P" || e.key === "Escape") {
+    togglePause();
+    return;
+  }
   if (state.gameOver && e.key === " ") {
     resetGame();
     return;
@@ -286,16 +319,16 @@ window.addEventListener("keydown", (e) => {
 
 canvas.addEventListener("click", () => {
   if (state.gameOver) resetGame();
+  else if (state.paused) togglePause();
 });
 
 function spawnObstacle() {
   const lane = Math.floor(Math.random() * 3);
   const rand = Math.random();
 
-  // Maior frequência de carros/veículos (60%), barreira baixa (20%) e barreira alta (20%)
   let type = "car";
   let w = 64, h = 104;
-  let oncomingSpeed = 0; // velocidade extra de carro vindo de frente na pista
+  let oncomingSpeed = 0;
 
   if (rand >= 0.60 && rand < 0.80) {
     type = "low_barrier";
@@ -304,7 +337,6 @@ function spawnObstacle() {
     type = "high_barrier";
     w = 76; h = 34;
   } else {
-    // 55% dos carros vêm de frente com velocidade extra em direção ao jogador
     if (Math.random() < 0.55) {
       oncomingSpeed = 2.4;
     }
@@ -333,8 +365,13 @@ function spawnCoinLine() {
   }
 }
 
-function update(now) {
-  if (state.gameOver) return;
+function update(now, deltaMs) {
+  if (state.gameOver || state.paused) {
+    // Compensa o tempo pausado para não disparar spawn instantâneo ao retomar
+    state.lastSpawn += deltaMs;
+    state.lastCoinSpawn += deltaMs;
+    return;
+  }
 
   if (state.speed < CONFIG.maxSpeed) {
     state.speed = Math.min(CONFIG.maxSpeed, state.speed + CONFIG.accel);
@@ -418,6 +455,7 @@ function update(now) {
       const dodgedHigh = o.type === "high_barrier" && p.sliding;
       if (!dodgedLow && !dodgedHigh) {
         state.gameOver = true;
+        updatePauseButton();
         const finalScore = Math.floor(state.score);
         if (finalScore > highscore) {
           highscore = finalScore;
@@ -489,13 +527,11 @@ function draw() {
     if (o.type === "car") {
       const isOncoming = (o.oncomingSpeed || 0) > 0;
 
-      // Detalhes visuais de carro (para-brisa, teto e faróis)
       ctx.fillStyle = "#0f172a";
       ctx.fillRect(o.x - o.w / 2 + 8, o.y + 16, o.w - 16, 18);
       ctx.fillStyle = "rgba(255,255,255,0.16)";
       ctx.fillRect(o.x - o.w / 2 + 10, o.y + 38, o.w - 20, 38);
 
-      // Faróis mais brilhantes quando vem de frente
       ctx.fillStyle = isOncoming ? "#fef08a" : "#fde047";
       ctx.fillRect(o.x - o.w / 2 + 8, o.y + o.h - 12, 14, 7);
       ctx.fillRect(o.x + o.w / 2 - 22, o.y + o.h - 12, 14, 7);
@@ -633,6 +669,18 @@ function draw() {
     ctx.restore();
   }
 
+  if (state.paused && !state.gameOver) {
+    ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#fde047";
+    ctx.textAlign = "center";
+    ctx.font = "bold 32px sans-serif";
+    ctx.fillText("JOGO PAUSADO", canvas.width / 2, canvas.height / 2 - 12);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "14px sans-serif";
+    ctx.fillText("Clique em Retomar, na tela ou aperte P", canvas.width / 2, canvas.height / 2 + 22);
+  }
+
   if (state.gameOver) {
     ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -649,7 +697,9 @@ function draw() {
 }
 
 function loop(now) {
-  update(now);
+  const deltaMs = now - lastFrameTime;
+  lastFrameTime = now;
+  update(now, deltaMs);
   draw();
   requestAnimationFrame(loop);
 }
