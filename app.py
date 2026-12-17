@@ -9,8 +9,21 @@ st.set_page_config(
     layout="centered",
 )
 
-ESTILOS_SKIN = ["Clássico", "Esportivo", "Ninja"]
-ACESSORIOS_SKIN = ["Nenhum", "Boné", "Faixa", "Óculos"]
+PRECOS_ESTILOS = {
+    "Clássico": 0,
+    "Esportivo": 25,
+    "Ninja": 50,
+}
+
+PRECOS_ACESSORIOS = {
+    "Nenhum": 0,
+    "Boné": 15,
+    "Faixa": 25,
+    "Óculos": 40,
+}
+
+ESTILOS_SKIN = list(PRECOS_ESTILOS.keys())
+ACESSORIOS_SKIN = list(PRECOS_ACESSORIOS.keys())
 
 CORES_SKIN = {
     "Vermelho": {"body": "#ef4444", "accent": "#fecaca"},
@@ -39,11 +52,12 @@ tema = st.sidebar.selectbox(
 )
 
 st.sidebar.markdown("---")
-st.sidebar.subheader("🧥 Personalizar Skin")
+st.sidebar.subheader("🧥 Personalizar Skin (Preços)")
 
 skin_estilo = st.sidebar.selectbox(
     "Estilo da Skin",
     ESTILOS_SKIN,
+    format_func=lambda s: f"{s} ({'Grátis' if PRECOS_ESTILOS[s] == 0 else f'{PRECOS_ESTILOS[s]} 🪙'})",
     index=0,
 )
 
@@ -56,6 +70,7 @@ skin_cor = st.sidebar.selectbox(
 skin_acessorio = st.sidebar.selectbox(
     "Acessório / Detalhe",
     ACESSORIOS_SKIN,
+    format_func=lambda a: f"{a} ({'Grátis' if PRECOS_ACESSORIOS[a] == 0 else f'{PRECOS_ACESSORIOS[a]} 🪙'})",
     index=0,
 )
 
@@ -138,6 +153,8 @@ payload_json = json.dumps(
             "styles": ESTILOS_SKIN,
             "colors": list(CORES_SKIN.keys()),
             "accessories": ACESSORIOS_SKIN,
+            "stylePrices": PRECOS_ESTILOS,
+            "accessoryPrices": PRECOS_ACESSORIOS,
             "palette": CORES_SKIN,
         },
     }
@@ -187,16 +204,16 @@ game_html = """<!DOCTYPE html>
   #start-overlay {
     position: absolute;
     inset: 0;
-    background: rgba(15, 23, 42, 0.86);
+    background: rgba(15, 23, 42, 0.90);
     border: 2px solid #334155;
     border-radius: 0 0 10px 10px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 20px;
+    padding: 16px 20px;
     text-align: center;
-    gap: 12px;
+    gap: 10px;
     z-index: 5;
     cursor: pointer;
   }
@@ -204,30 +221,36 @@ game_html = """<!DOCTYPE html>
     display: none;
   }
   .start-title {
-    font-size: 28px;
+    font-size: 26px;
     font-weight: 800;
     letter-spacing: 0.5px;
     color: #f8fafc;
   }
+  .stats-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
   .record-box {
-    background: rgba(30, 41, 59, 0.9);
+    background: rgba(30, 41, 59, 0.95);
     border: 1px solid #475569;
     border-radius: 10px;
-    padding: 8px 16px;
-    font-size: 15px;
+    padding: 6px 14px;
+    font-size: 13px;
     font-weight: 700;
     color: #fde047;
   }
   .skin-menu {
     width: 100%;
-    max-width: 350px;
-    background: rgba(15, 23, 42, 0.96);
+    max-width: 365px;
+    background: rgba(15, 23, 42, 0.98);
     border: 1px solid #475569;
     border-radius: 12px;
-    padding: 12px 14px;
+    padding: 11px 13px;
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 8px;
     cursor: default;
   }
   .skin-menu-title {
@@ -247,8 +270,11 @@ game_html = """<!DOCTYPE html>
   .skin-row label {
     color: #e2e8f0;
     font-weight: 600;
+    min-width: 68px;
+    text-align: left;
   }
   .skin-row select {
+    flex: 1;
     background: #1e293b;
     color: #fff;
     border: 1px solid #64748b;
@@ -258,9 +284,21 @@ game_html = """<!DOCTYPE html>
     font-weight: 600;
     cursor: pointer;
   }
+  .shop-feedback {
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 16px;
+    color: #94a3b8;
+  }
+  .shop-feedback.error {
+    color: #f87171;
+  }
+  .shop-feedback.ok {
+    color: #4ade80;
+  }
   .press-key-hint {
     margin-top: 2px;
-    padding: 8px 14px;
+    padding: 7px 14px;
     border-radius: 999px;
     background: rgba(250, 204, 21, 0.14);
     border: 1px solid rgba(250, 204, 21, 0.5);
@@ -358,40 +396,26 @@ game_html = """<!DOCTYPE html>
 
     <div id="start-overlay">
       <div class="start-title">🏃 STREET RUNNER</div>
-      <div class="record-box">🥇 Recorde: <span id="start-highscore">0</span></div>
+      <div class="stats-row">
+        <div class="record-box">🥇 Recorde: <span id="start-highscore">0</span></div>
+        <div class="record-box">🪙 Saldo: <span id="wallet-coins">0</span></div>
+      </div>
 
       <div class="skin-menu" onclick="event.stopPropagation()">
-        <div class="skin-menu-title">Personalizar Skin</div>
+        <div class="skin-menu-title">Loja & Personalização de Skin</div>
         <div class="skin-row">
           <label for="skin-style-select">Estilo</label>
-          <select id="skin-style-select" onchange="applySkinSelection()">
-            <option value="Clássico">Clássico</option>
-            <option value="Esportivo">Esportivo</option>
-            <option value="Ninja">Ninja</option>
-          </select>
+          <select id="skin-style-select" onchange="handleStyleChange()"></select>
         </div>
         <div class="skin-row">
           <label for="skin-color-select">Cor</label>
-          <select id="skin-color-select" onchange="applySkinSelection()">
-            <option value="Vermelho">Vermelho</option>
-            <option value="Laranja">Laranja</option>
-            <option value="Amarelo">Amarelo</option>
-            <option value="Verde">Verde</option>
-            <option value="Azul">Azul</option>
-            <option value="Roxo">Roxo</option>
-            <option value="Rosa">Rosa</option>
-            <option value="Preto">Preto</option>
-          </select>
+          <select id="skin-color-select" onchange="handleColorChange()"></select>
         </div>
         <div class="skin-row">
           <label for="skin-acc-select">Acessório</label>
-          <select id="skin-acc-select" onchange="applySkinSelection()">
-            <option value="Nenhum">Nenhum</option>
-            <option value="Boné">Boné</option>
-            <option value="Faixa">Faixa</option>
-            <option value="Óculos">Óculos</option>
-          </select>
+          <select id="skin-acc-select" onchange="handleAccessoryChange()"></select>
         </div>
+        <div id="shop-feedback" class="shop-feedback">Itens gratuitos já vêm liberados.</div>
       </div>
 
       <div class="press-key-hint">Aperte ESPAÇO ou toque na tela para iniciar</div>
@@ -422,6 +446,8 @@ const coinsEl = document.getElementById("coins");
 const speedMultEl = document.getElementById("speed-mult");
 const highscoreEl = document.getElementById("highscore");
 const startHighscoreEl = document.getElementById("start-highscore");
+const walletCoinsEl = document.getElementById("wallet-coins");
+const shopFeedbackEl = document.getElementById("shop-feedback");
 const startOverlay = document.getElementById("start-overlay");
 const gameoverOverlay = document.getElementById("gameover-overlay");
 const goScoreValueEl = document.getElementById("go-score-value");
@@ -432,16 +458,79 @@ const colorSelect = document.getElementById("skin-color-select");
 const accSelect = document.getElementById("skin-acc-select");
 
 const CONFIG = __CONFIG_JSON__;
+const STYLE_PRICES = CONFIG.skinOptions.stylePrices || { "Clássico": 0, "Esportivo": 25, "Ninja": 50 };
+const ACC_PRICES = CONFIG.skinOptions.accessoryPrices || { "Nenhum": 0, "Boné": 15, "Faixa": 25, "Óculos": 40 };
+
+let walletCoins = Number(localStorage.getItem("street_runner_wallet") || 0);
+let unlockedStyles = JSON.parse(localStorage.getItem("street_runner_unlocked_styles") || '["Clássico"]');
+let unlockedAccessories = JSON.parse(localStorage.getItem("street_runner_unlocked_acc") || '["Nenhum"]');
+
+for (const [k, price] of Object.entries(STYLE_PRICES)) {
+  if (price === 0 && !unlockedStyles.includes(k)) unlockedStyles.push(k);
+}
+for (const [k, price] of Object.entries(ACC_PRICES)) {
+  if (price === 0 && !unlockedAccessories.includes(k)) unlockedAccessories.push(k);
+}
+
 const SKIN = { ...CONFIG.skin };
+if (!unlockedStyles.includes(SKIN.style)) SKIN.style = "Clássico";
+if (!unlockedAccessories.includes(SKIN.accessory)) SKIN.accessory = "Nenhum";
 
-styleSelect.value = SKIN.style;
-colorSelect.value = SKIN.colorName;
-accSelect.value = SKIN.accessory;
+function saveShopState() {
+  localStorage.setItem("street_runner_wallet", String(walletCoins));
+  localStorage.setItem("street_runner_unlocked_styles", JSON.stringify(unlockedStyles));
+  localStorage.setItem("street_runner_unlocked_acc", JSON.stringify(unlockedAccessories));
+}
 
-function applySkinSelection() {
-  SKIN.style = styleSelect.value;
-  SKIN.colorName = colorSelect.value;
-  SKIN.accessory = accSelect.value;
+function setFeedback(msg, type = "") {
+  shopFeedbackEl.textContent = msg;
+  shopFeedbackEl.className = "shop-feedback" + (type ? " " + type : "");
+}
+
+function renderShopSelects() {
+  walletCoinsEl.textContent = String(walletCoins);
+
+  styleSelect.innerHTML = "";
+  for (const stName of CONFIG.skinOptions.styles) {
+    const price = STYLE_PRICES[stName] ?? 0;
+    const owned = unlockedStyles.includes(stName);
+    const opt = document.createElement("option");
+    opt.value = stName;
+    if (owned) {
+      opt.textContent = price === 0 ? `${stName} (Grátis)` : `${stName} (Comprado)`;
+    } else {
+      opt.textContent = `${stName} - ${price} 🪙`;
+    }
+    styleSelect.appendChild(opt);
+  }
+  styleSelect.value = SKIN.style;
+
+  colorSelect.innerHTML = "";
+  for (const cName of CONFIG.skinOptions.colors) {
+    const opt = document.createElement("option");
+    opt.value = cName;
+    opt.textContent = cName;
+    colorSelect.appendChild(opt);
+  }
+  colorSelect.value = SKIN.colorName;
+
+  accSelect.innerHTML = "";
+  for (const aName of CONFIG.skinOptions.accessories) {
+    const price = ACC_PRICES[aName] ?? 0;
+    const owned = unlockedAccessories.includes(aName);
+    const opt = document.createElement("option");
+    opt.value = aName;
+    if (owned) {
+      opt.textContent = price === 0 ? `${aName} (Grátis)` : `${aName} (Comprado)`;
+    } else {
+      opt.textContent = `${aName} - ${price} 🪙`;
+    }
+    accSelect.appendChild(opt);
+  }
+  accSelect.value = SKIN.accessory;
+}
+
+function applyColorToSkin() {
   const pal = CONFIG.skinOptions.palette[SKIN.colorName] || {
     body: CONFIG.colors.player,
     accent: "#fed7aa"
@@ -449,6 +538,61 @@ function applySkinSelection() {
   SKIN.body = pal.body;
   SKIN.accent = pal.accent;
 }
+
+function handleStyleChange() {
+  const chosen = styleSelect.value;
+  if (unlockedStyles.includes(chosen)) {
+    SKIN.style = chosen;
+    setFeedback(`Estilo "${chosen}" equipado.`, "ok");
+    renderShopSelects();
+    return;
+  }
+  const price = STYLE_PRICES[chosen] ?? 0;
+  if (walletCoins >= price) {
+    walletCoins -= price;
+    unlockedStyles.push(chosen);
+    SKIN.style = chosen;
+    saveShopState();
+    renderShopSelects();
+    setFeedback(`Comprou e equipou o estilo "${chosen}" por ${price} 🪙!`, "ok");
+  } else {
+    const falta = price - walletCoins;
+    styleSelect.value = SKIN.style;
+    setFeedback(`Moedas insuficientes para "${chosen}" (faltam ${falta} 🪙).`, "error");
+  }
+}
+
+function handleColorChange() {
+  SKIN.colorName = colorSelect.value;
+  applyColorToSkin();
+  setFeedback(`Cor "${SKIN.colorName}" selecionada.`, "");
+}
+
+function handleAccessoryChange() {
+  const chosen = accSelect.value;
+  if (unlockedAccessories.includes(chosen)) {
+    SKIN.accessory = chosen;
+    setFeedback(chosen === "Nenhum" ? "Acessório removido." : `Acessório "${chosen}" equipado.`, "ok");
+    renderShopSelects();
+    return;
+  }
+  const price = ACC_PRICES[chosen] ?? 0;
+  if (walletCoins >= price) {
+    walletCoins -= price;
+    unlockedAccessories.push(chosen);
+    SKIN.accessory = chosen;
+    saveShopState();
+    renderShopSelects();
+    setFeedback(`Comprou e equipou "${chosen}" por ${price} 🪙!`, "ok");
+  } else {
+    const falta = price - walletCoins;
+    accSelect.value = SKIN.accessory;
+    setFeedback(`Moedas insuficientes para "${chosen}" (faltam ${falta} 🪙).`, "error");
+  }
+}
+
+applyColorToSkin();
+renderShopSelects();
 
 const LANE_WIDTH = 100;
 const TRACK_LEFT = (canvas.width - LANE_WIDTH * 3) / 2;
@@ -458,9 +602,6 @@ const LANE_CENTERS = [
   TRACK_LEFT + LANE_WIDTH * 2.5
 ];
 
-// Categorias de obstáculos:
-// 1) blocking ("nao dao pra passar por"): car, bike, truck
-// 2) passable ("da pra passar"): low_barrier (pular), high_barrier (rolar), hybrid_barrier (rolar ou pular)
 const OBSTACLE_CATEGORIES = {
   car: "blocking",
   bike: "blocking",
@@ -500,6 +641,8 @@ function togglePause() {
 
 function startGame() {
   if (!state) return;
+  if (!unlockedStyles.includes(SKIN.style)) SKIN.style = "Clássico";
+  if (!unlockedAccessories.includes(SKIN.accessory)) SKIN.accessory = "Nenhum";
   state.started = true;
   state.paused = false;
   state.gameOver = false;
@@ -548,6 +691,7 @@ function resetGame(keepOverlay = false) {
   coinsEl.textContent = "0";
   speedMultEl.textContent = "1.0x";
   startHighscoreEl.textContent = highscore;
+  renderShopSelects();
   gameoverOverlay.classList.remove("visible");
   if (keepOverlay) {
     startOverlay.classList.remove("hidden");
@@ -696,7 +840,6 @@ function pickPassableType() {
 }
 
 function spawnObstacleWave() {
-  // Quantidade simultânea na onda: 1 ou 2 obstáculos em trilhos distintos
   const waveCount = Math.random() < 0.65 ? 2 : 1;
   const availableLanes = [0, 1, 2].sort(() => Math.random() - 0.5).slice(0, waveCount);
 
@@ -711,13 +854,11 @@ function spawnObstacleWave() {
   let bikeInWave = false;
 
   for (const lane of availableLanes) {
-    // Evita sobrepor muito perto no mesmo trilho
     const tooCloseInLane = state.obstacles.some(
       (o) => o.lane === lane && o.y < 140
     );
     if (tooCloseInLane) continue;
 
-    // Nunca permitir 3 obstáculos que não dão pra passar ao mesmo tempo
     const totalBlocking = blockingOnScreen + blockingAddedInWave;
     const canPickBlocking = totalBlocking < 2;
 
@@ -726,7 +867,6 @@ function spawnObstacleWave() {
       ? pickBlockingType(hasAnyHeavyOnScreen || blockingAddedInWave > 0)
       : pickPassableType();
 
-    // Garante que moto nunca apareça junto com carro ou caminhão
     if (chosenType === "bike") {
       if (hasAnyHeavyOnScreen || blockingAddedInWave > 0 || bikeInWave) {
         chosenType = Math.random() < 0.5 ? "car" : "truck";
@@ -739,7 +879,6 @@ function spawnObstacleWave() {
     const spec = buildObstacleSpec(chosenType);
     const spawnY = -spec.h - 24 - Math.floor(Math.random() * 24);
 
-    // Checagem final de segurança para nunca ultrapassar 2 "blocking" na mesma faixa de linha
     const rowBlockingCount = state.obstacles.filter(
       (o) =>
         OBSTACLE_CATEGORIES[o.type] === "blocking" &&
@@ -911,6 +1050,7 @@ function update(now, deltaMs) {
       if (!dodgedLow && !dodgedHigh && !dodgedHybrid) {
         state.gameOver = true;
         updatePauseButton();
+        saveShopState();
         const finalScore = Math.floor(state.score);
         goScoreValueEl.textContent = String(finalScore);
         gameoverOverlay.classList.add("visible");
@@ -952,7 +1092,10 @@ function update(now, deltaMs) {
     const dist = Math.hypot(c.x - p.x, c.y - p.y);
     if (dist < 32) {
       state.coins++;
+      walletCoins++;
       state.score += 10;
+      saveShopState();
+      walletCoinsEl.textContent = String(walletCoins);
       state.coinItems.splice(i, 1);
       continue;
     }
@@ -989,16 +1132,18 @@ function drawDownArrow(x, y, size, color) {
 }
 
 function drawPlayerSkin(headY) {
-  const headColor = SKIN.style === "Ninja" ? "#1e293b" : "#fde68a";
+  const activeStyle = unlockedStyles.includes(SKIN.style) ? SKIN.style : "Clássico";
+  const activeAcc = unlockedAccessories.includes(SKIN.accessory) ? SKIN.accessory : "Nenhum";
+  const headColor = activeStyle === "Ninja" ? "#1e293b" : "#fde68a";
 
   ctx.fillStyle = SKIN.body;
-  if (SKIN.style === "Esportivo") {
+  if (activeStyle === "Esportivo") {
     ctx.beginPath();
     ctx.roundRect(-19, -18, 38, 38, 6);
     ctx.fill();
     ctx.fillStyle = SKIN.accent;
     ctx.fillRect(-19, -6, 38, 6);
-  } else if (SKIN.style === "Ninja") {
+  } else if (activeStyle === "Ninja") {
     ctx.fillStyle = "#0f172a";
     ctx.fillRect(-17, -18, 34, 38);
     ctx.fillStyle = SKIN.body;
@@ -1012,16 +1157,16 @@ function drawPlayerSkin(headY) {
   ctx.arc(0, headY, 12, 0, Math.PI * 2);
   ctx.fill();
 
-  if (SKIN.accessory === "Boné") {
+  if (activeAcc === "Boné") {
     ctx.fillStyle = SKIN.accent;
     ctx.beginPath();
     ctx.arc(0, headY - 3, 12, Math.PI, Math.PI * 2);
     ctx.fill();
     ctx.fillRect(-10, headY - 4, 24, 4);
-  } else if (SKIN.accessory === "Faixa") {
+  } else if (activeAcc === "Faixa") {
     ctx.fillStyle = SKIN.body;
     ctx.fillRect(-12, headY - 5, 24, 5);
-  } else if (SKIN.accessory === "Óculos") {
+  } else if (activeAcc === "Óculos") {
     ctx.fillStyle = "#0f172a";
     ctx.fillRect(-9, headY - 2, 8, 5);
     ctx.fillRect(1, headY - 2, 8, 5);
