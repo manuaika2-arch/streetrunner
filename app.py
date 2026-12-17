@@ -9,7 +9,7 @@ st.set_page_config(
     layout="centered",
 )
 
-ESTILOS_SKIN = ["Comum", "Clássico", "Esportivo", "Ninja"]
+ESTILOS_SKIN = ["Clássico", "Esportivo", "Ninja"]
 ACESSORIOS_SKIN = ["Nenhum", "Boné", "Faixa", "Óculos"]
 
 CORES_SKIN = {
@@ -362,7 +362,6 @@ game_html = """<!DOCTYPE html>
         <div class="skin-row">
           <label for="skin-style-select">Estilo</label>
           <select id="skin-style-select" onchange="applySkinSelection()">
-            <option value="Comum">Comum</option>
             <option value="Clássico">Clássico</option>
             <option value="Esportivo">Esportivo</option>
             <option value="Ninja">Ninja</option>
@@ -640,29 +639,81 @@ startOverlay.addEventListener("click", handleScreenTapOrClick);
 gameoverOverlay.addEventListener("click", handleScreenTapOrClick);
 canvas.addEventListener("click", handleScreenTapOrClick);
 
+function canSpawnCarAt(lane, carY, carH) {
+  // Nunca spawnar carro se houver moto ativa/próxima na tela
+  for (const o of state.obstacles) {
+    if (o.type === "bike") {
+      return false;
+    }
+  }
+
+  // Nunca deixar 3 carros na mesma linha horizontal (mesma faixa aproximada de Y)
+  const carCenterY = carY + carH / 2;
+  const carsOnSameRow = state.obstacles.filter((o) => {
+    if (o.type !== "car" || o.lane === lane) return false;
+    const otherCenterY = o.y + o.h / 2;
+    return Math.abs(otherCenterY - carCenterY) < 120;
+  });
+
+  return carsOnSameRow.length < 2;
+}
+
+function canSpawnBike() {
+  // Nunca spawnar moto ao mesmo tempo que houver carro na tela
+  return !state.obstacles.some((o) => o.type === "car");
+}
+
 function spawnObstacle() {
   const lane = Math.floor(Math.random() * 3);
   const rand = Math.random();
 
-  let type = "car";
+  // Mais carros ao jogo (44%), motos em movimento (16%), barreiras (40%)
+  let desiredType = "car";
+  if (rand < 0.44) {
+    desiredType = "car";
+  } else if (rand < 0.60) {
+    desiredType = "bike";
+  } else if (rand < 0.74) {
+    desiredType = "low_barrier";
+  } else if (rand < 0.88) {
+    desiredType = "high_barrier";
+  } else {
+    desiredType = "hybrid_barrier";
+  }
+
+  let type = desiredType;
   let w = 64, h = 104;
   let movingSpeed = 0;
 
-  if (rand < 0.30) {
-    type = "car";
+  if (desiredType === "car") {
     w = 64; h = 104;
-  } else if (rand < 0.52) {
-    type = "bike";
-    w = 36; h = 68;
-    movingSpeed = 2.9;
-  } else if (rand < 0.68) {
-    type = "low_barrier";
+    const spawnY = -h - 30;
+    if (!canSpawnCarAt(lane, spawnY, h)) {
+      // Alterna para uma barreira em vez de quebrar a regra de 3 carros ou moto
+      type = Math.random() < 0.5 ? "low_barrier" : "high_barrier";
+      w = 72; h = 28;
+    }
+  } else if (desiredType === "bike") {
+    if (!canSpawnBike()) {
+      // Se já há carro na tela, spawna outro carro respeitando o limite de 2 na mesma linha
+      w = 64; h = 104;
+      const spawnY = -h - 30;
+      if (canSpawnCarAt(lane, spawnY, h)) {
+        type = "car";
+      } else {
+        type = "low_barrier";
+        w = 72; h = 28;
+      }
+    } else {
+      type = "bike";
+      w = 36; h = 68;
+      movingSpeed = 2.9;
+    }
+  } else if (desiredType === "low_barrier") {
     w = 72; h = 28;
-  } else if (rand < 0.84) {
-    type = "high_barrier";
+  } else if (desiredType === "high_barrier") {
     w = 76; h = 36;
   } else {
-    type = "hybrid_barrier";
     w = 76; h = 44;
   }
 
@@ -898,11 +949,8 @@ function drawDownArrow(x, y, size, color) {
 function drawPlayerSkin(headY) {
   const headColor = SKIN.style === "Ninja" ? "#1e293b" : "#fde68a";
 
-  // Corpo / roupinha da cor principal
   ctx.fillStyle = SKIN.body;
-  if (SKIN.style === "Comum") {
-    ctx.fillRect(-18, -18, 36, 38);
-  } else if (SKIN.style === "Esportivo") {
+  if (SKIN.style === "Esportivo") {
     ctx.beginPath();
     ctx.roundRect(-19, -18, 38, 38, 6);
     ctx.fill();
@@ -917,13 +965,11 @@ function drawPlayerSkin(headY) {
     ctx.fillRect(-18, -18, 36, 38);
   }
 
-  // Cabeça
   ctx.fillStyle = headColor;
   ctx.beginPath();
   ctx.arc(0, headY, 12, 0, Math.PI * 2);
   ctx.fill();
 
-  // Acessório (somente quando não for "Nenhum")
   if (SKIN.accessory === "Boné") {
     ctx.fillStyle = SKIN.accent;
     ctx.beginPath();
