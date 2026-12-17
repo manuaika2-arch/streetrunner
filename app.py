@@ -292,21 +292,31 @@ function spawnObstacle() {
   const lane = Math.floor(Math.random() * 3);
   const rand = Math.random();
 
-  // Maior frequência de carros/veículos (55%), barreira baixa (22.5%) e barreira alta (22.5%)
+  // Maior frequência de carros/veículos (60%), barreira baixa (20%) e barreira alta (20%)
   let type = "car";
   let w = 64, h = 104;
+  let relSpeed = 0; // velocidade relativa extra em relação à pista
 
-  if (rand >= 0.55 && rand < 0.775) {
+  if (rand >= 0.60 && rand < 0.80) {
     type = "low_barrier";
     w = 72; h = 26;
-  } else if (rand >= 0.775) {
+  } else if (rand >= 0.80) {
     type = "high_barrier";
     w = 76; h = 34;
+  } else {
+    // 65% dos carros têm movimento próprio: mais rápidos para baixo (+relSpeed) ou na contramão (-relSpeed)
+    const moveRoll = Math.random();
+    if (moveRoll < 0.35) {
+      relSpeed = 1.45; // acelera descendo
+    } else if (moveRoll < 0.65) {
+      relSpeed = -1.35; // anda na contramão (parece subir mais devagar na tela)
+    }
   }
 
   state.obstacles.push({
     lane,
     type,
+    relSpeed,
     x: LANE_CENTERS[lane],
     y: -h - 30,
     w,
@@ -379,7 +389,6 @@ function update(now) {
     if (pt.alpha <= 0) state.particles.splice(i, 1);
   }
 
-  // Espaçamento maior entre obstáculos mesmo em velocidades altas
   const spawnInterval = Math.max(920, CONFIG.spawnMs - state.speed * 18);
   if (now - state.lastSpawn > spawnInterval) {
     spawnObstacle();
@@ -397,7 +406,8 @@ function update(now) {
 
   for (let i = state.obstacles.length - 1; i >= 0; i--) {
     const o = state.obstacles[i];
-    o.y += state.speed;
+    const effectiveSpeed = Math.max(1.2, state.speed + (o.relSpeed || 0));
+    o.y += effectiveSpeed;
 
     const oLeft = o.x - o.w / 2;
     const oRight = o.x + o.w / 2;
@@ -481,6 +491,13 @@ function draw() {
     ctx.font = "bold 11px sans-serif";
     ctx.textAlign = "center";
     if (o.type === "car") {
+      // Borda extra quando o carro tem movimento próprio
+      if (o.relSpeed && o.relSpeed !== 0) {
+        ctx.strokeStyle = o.relSpeed > 0 ? "#38bdf8" : "#fde047";
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(o.x - o.w / 2, o.y, o.w, o.h);
+      }
+
       // Detalhes visuais de carro (para-brisa, teto e faróis)
       ctx.fillStyle = "#0f172a";
       ctx.fillRect(o.x - o.w / 2 + 8, o.y + 16, o.w - 16, 18);
@@ -489,6 +506,17 @@ function draw() {
       ctx.fillStyle = "#fde047";
       ctx.fillRect(o.x - o.w / 2 + 8, o.y + o.h - 12, 14, 7);
       ctx.fillRect(o.x + o.w / 2 - 22, o.y + o.h - 12, 14, 7);
+
+      // Indicador direcional do carro em movimento
+      if (o.relSpeed > 0) {
+        ctx.fillStyle = "#38bdf8";
+        ctx.font = "bold 12px sans-serif";
+        ctx.fillText("▼ RÁPIDO", o.x, o.y + 58);
+      } else if (o.relSpeed < 0) {
+        ctx.fillStyle = "#fde047";
+        ctx.font = "bold 12px sans-serif";
+        ctx.fillText("▲ LENTO", o.x, o.y + 58);
+      }
     } else if (o.type === "low_barrier") {
       ctx.strokeStyle = "#fff";
       ctx.lineWidth = 2;
