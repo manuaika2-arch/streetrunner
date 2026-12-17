@@ -95,6 +95,7 @@ st.sidebar.markdown(
     """
 ### 🎮 Controles
 - **Qualquer tecla**: Iniciar ou reiniciar após colisão
+- **H**: Voltar à tela inicial após colisão
 - **⬅️ / ➡️** ou **A / D**: Trocar de trilho
 - **⬆️** ou **W**: Pular (setas ▲▲ na barreira baixa ou dupla)
 - **⬇️** ou **S**: Rolar (setas ▼▼ na barreira alta ou dupla)
@@ -528,6 +529,10 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (state.gameOver) {
+    if (e.key === "h" || e.key === "H") {
+      resetGame(true);
+      return;
+    }
     if (!IGNORED_RESTART_KEYS.has(e.key)) {
       resetGame(false);
     }
@@ -809,32 +814,27 @@ function drawDownArrow(x, y, size, color) {
 function drawPlayerSkin(headY) {
   const headColor = SKIN.style === "Ninja" ? "#1e293b" : "#fde68a";
 
-  // Corpo de acordo com o estilo da skin
   ctx.fillStyle = SKIN.body;
   if (SKIN.style === "Esportivo") {
     ctx.beginPath();
     ctx.roundRect(-19, -18, 38, 38, 6);
     ctx.fill();
-    // Faixa lateral esportiva
     ctx.fillStyle = SKIN.accent;
     ctx.fillRect(-19, -6, 38, 6);
   } else if (SKIN.style === "Ninja") {
     ctx.fillStyle = "#0f172a";
     ctx.fillRect(-17, -18, 34, 38);
-    // Faixa na cintura na cor da skin
     ctx.fillStyle = SKIN.body;
     ctx.fillRect(-17, 4, 34, 6);
   } else {
     ctx.fillRect(-18, -18, 36, 38);
   }
 
-  // Cabeça
   ctx.fillStyle = headColor;
   ctx.beginPath();
   ctx.arc(0, headY, 12, 0, Math.PI * 2);
   ctx.fill();
 
-  // Detalhe visual na cabeça
   if (SKIN.accessory === "Boné") {
     ctx.fillStyle = SKIN.accent;
     ctx.beginPath();
@@ -1056,12 +1056,14 @@ function draw() {
     ctx.fillStyle = "#fff";
     ctx.textAlign = "center";
     ctx.font = "bold 34px sans-serif";
-    ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2 - 20);
+    ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2 - 24);
     ctx.font = "18px sans-serif";
-    ctx.fillText("Pontuação: " + Math.floor(state.score), canvas.width / 2, canvas.height / 2 + 18);
+    ctx.fillText("Pontuação: " + Math.floor(state.score), canvas.width / 2, canvas.height / 2 + 12);
     ctx.font = "14px sans-serif";
     ctx.fillStyle = "#94a3b8";
-    ctx.fillText("Clique na tela ou aperte qualquer tecla", canvas.width / 2, canvas.height / 2 + 52);
+    ctx.fillText("Clique na tela ou aperte qualquer tecla", canvas.width / 2, canvas.height / 2 + 46);
+    ctx.fillStyle = "#fde047";
+    ctx.fillText("Aperte H para a tela inicial", canvas.width / 2, canvas.height / 2 + 72);
   }
 }
 
