@@ -94,8 +94,9 @@ st.sidebar.markdown("---")
 st.sidebar.markdown(
     """
 ### 🎮 Controles
-- **Qualquer tecla**: Iniciar ou reiniciar após colisão
-- **H**: Voltar à tela inicial após colisão
+- **Espaço**: Iniciar na tela inicial
+- **Qualquer tecla**: Reiniciar após colisão
+- **H** ou **Botão Tela Inicial**: Voltar à tela inicial após colisão
 - **⬅️ / ➡️** ou **A / D**: Trocar de trilho
 - **⬆️** ou **W**: Pular (setas ▲▲ na barreira baixa ou dupla)
 - **⬇️** ou **S**: Rolar (setas ▼▼ na barreira alta ou dupla)
@@ -259,6 +260,52 @@ game_html = """<!DOCTYPE html>
     0%, 100% { transform: scale(1); opacity: 0.9; }
     50% { transform: scale(1.03); opacity: 1; }
   }
+  #gameover-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.78);
+    border: 2px solid #334155;
+    border-radius: 0 0 10px 10px;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    text-align: center;
+    gap: 12px;
+    z-index: 6;
+  }
+  #gameover-overlay.visible {
+    display: flex;
+  }
+  .go-title {
+    font-size: 34px;
+    font-weight: 800;
+    color: #fff;
+  }
+  .go-score {
+    font-size: 18px;
+    font-weight: 600;
+    color: #f8fafc;
+  }
+  .go-hint {
+    font-size: 14px;
+    color: #94a3b8;
+  }
+  .go-home-btn {
+    margin-top: 6px;
+    background: #1e293b;
+    color: #fde047;
+    border: 1px solid #eab308;
+    padding: 9px 18px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .go-home-btn:hover {
+    background: #334155;
+  }
   .controls-row {
     margin-top: 10px;
     display: flex;
@@ -329,7 +376,14 @@ game_html = """<!DOCTYPE html>
         </div>
       </div>
 
-      <div class="press-key-hint">Aperte qualquer tecla para iniciar</div>
+      <div class="press-key-hint">Aperte ESPAÇO para iniciar</div>
+    </div>
+
+    <div id="gameover-overlay">
+      <div class="go-title">GAME OVER</div>
+      <div class="go-score">Pontuação: <span id="go-score-value">0</span></div>
+      <div class="go-hint">Clique na tela ou aperte qualquer tecla</div>
+      <button class="go-home-btn" onclick="event.stopPropagation(); goToHome();">🏠 Tela Inicial</button>
     </div>
   </div>
 
@@ -351,6 +405,8 @@ const speedMultEl = document.getElementById("speed-mult");
 const highscoreEl = document.getElementById("highscore");
 const startHighscoreEl = document.getElementById("start-highscore");
 const startOverlay = document.getElementById("start-overlay");
+const gameoverOverlay = document.getElementById("gameover-overlay");
+const goScoreValueEl = document.getElementById("go-score-value");
 const pauseBtn = document.getElementById("pause-btn");
 
 const styleSelect = document.getElementById("skin-style-select");
@@ -413,7 +469,12 @@ function startGame() {
   state.paused = false;
   state.gameOver = false;
   startOverlay.classList.add("hidden");
+  gameoverOverlay.classList.remove("visible");
   updatePauseButton();
+}
+
+function goToHome() {
+  resetGame(true);
 }
 
 function resetGame(keepOverlay = false) {
@@ -452,6 +513,7 @@ function resetGame(keepOverlay = false) {
   coinsEl.textContent = "0";
   speedMultEl.textContent = "1.0x";
   startHighscoreEl.textContent = highscore;
+  gameoverOverlay.classList.remove("visible");
   if (keepOverlay) {
     startOverlay.classList.remove("hidden");
   } else {
@@ -523,14 +585,14 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
   }
   if (!state.started) {
-    if (!IGNORED_RESTART_KEYS.has(e.key)) {
+    if (e.key === " ") {
       startGame();
     }
     return;
   }
   if (state.gameOver) {
     if (e.key === "h" || e.key === "H") {
-      resetGame(true);
+      goToHome();
       return;
     }
     if (!IGNORED_RESTART_KEYS.has(e.key)) {
@@ -548,8 +610,8 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") slide();
 });
 
-startOverlay.addEventListener("click", () => {
-  if (!state.started) startGame();
+gameoverOverlay.addEventListener("click", () => {
+  if (state.gameOver) resetGame(false);
 });
 
 canvas.addEventListener("click", () => {
@@ -737,6 +799,8 @@ function update(now, deltaMs) {
         state.gameOver = true;
         updatePauseButton();
         const finalScore = Math.floor(state.score);
+        goScoreValueEl.textContent = String(finalScore);
+        gameoverOverlay.classList.add("visible");
         if (finalScore > highscore) {
           highscore = finalScore;
           localStorage.setItem("subway_py_highscore", String(highscore));
@@ -1048,22 +1112,6 @@ function draw() {
     const centerY = canvas.height / 2 - barH / 2;
     ctx.fillRect(canvas.width / 2 - 22, centerY, barW, barH);
     ctx.fillRect(canvas.width / 2 + 8, centerY, barW, barH);
-  }
-
-  if (state.gameOver) {
-    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#fff";
-    ctx.textAlign = "center";
-    ctx.font = "bold 34px sans-serif";
-    ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2 - 24);
-    ctx.font = "18px sans-serif";
-    ctx.fillText("Pontuação: " + Math.floor(state.score), canvas.width / 2, canvas.height / 2 + 12);
-    ctx.font = "14px sans-serif";
-    ctx.fillStyle = "#94a3b8";
-    ctx.fillText("Clique na tela ou aperte qualquer tecla", canvas.width / 2, canvas.height / 2 + 46);
-    ctx.fillStyle = "#fde047";
-    ctx.fillText("Aperte H para a tela inicial", canvas.width / 2, canvas.height / 2 + 72);
   }
 }
 
