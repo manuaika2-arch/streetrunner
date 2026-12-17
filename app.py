@@ -193,19 +193,56 @@ function resetGame() {{
     lastCoinSpawn: performance.now(),
     obstacles: [],
     coinItems: [],
+    particles: [],
+    actionLabel: "",
+    actionTimer: 0,
     player: {{
       lane: 1,
       x: LANE_CENTERS[1],
+      baseY: canvas.height - 95,
       y: canvas.height - 95,
+      jumpHeight: 0,
       width: 44,
       height: 54,
       jumping: false,
       jumpTimer: 0,
+      jumpDuration: 38,
       sliding: false,
-      slideTimer: 0
+      slideTimer: 0,
+      slideDuration: 36,
+      runPhase: 0
     }}
   }};
   speedMultEl.textContent = "1.0x";
+}}
+
+function spawnActionParticles(type) {{
+  const p = state.player;
+  if (type === "jump") {{
+    for (let i = 0; i < 8; i++) {{
+      state.particles.push({{
+        x: p.x + (Math.random() - 0.5) * 28,
+        y: p.baseY + 22,
+        vx: (Math.random() - 0.5) * 3.5,
+        vy: Math.random() * 1.5 + 0.5,
+        r: Math.random() * 4 + 2,
+        alpha: 0.75,
+        color: "rgba(255,255,255,0.8)"
+      }});
+    }}
+  }} else if (type === "slide") {{
+    for (let i = 0; i < 10; i++) {{
+      state.particles.push({{
+        x: p.x + (Math.random() - 0.5) * 24,
+        y: p.baseY + 18 + (Math.random() - 0.5) * 8,
+        vx: (Math.random() - 0.5) * 2.5,
+        vy: Math.random() * 2 + 1.2,
+        r: Math.random() * 4.5 + 2.5,
+        alpha: 0.7,
+        color: "rgba(226,232,240,0.75)"
+      }});
+    }}
+  }}
 }}
 
 function moveLeft() {{
@@ -218,14 +255,20 @@ function jump() {{
   if (!state.player.jumping && !state.gameOver) {{
     state.player.jumping = true;
     state.player.sliding = false;
-    state.player.jumpTimer = 34;
+    state.player.jumpTimer = state.player.jumpDuration;
+    state.actionLabel = "PULE ▲";
+    state.actionTimer = 24;
+    spawnActionParticles("jump");
   }}
 }}
 function slide() {{
   if (!state.player.sliding && !state.gameOver) {{
     state.player.sliding = true;
     state.player.jumping = false;
-    state.player.slideTimer = 34;
+    state.player.slideTimer = state.player.slideDuration;
+    state.actionLabel = "ROLOU ▼";
+    state.actionTimer = 24;
+    spawnActionParticles("slide");
   }}
 }}
 
@@ -255,10 +298,10 @@ function spawnObstacle() {{
 
   if (rand < 0.35) {{
     type = "low_barrier"; // pular
-    w = 70; h = 30;
+    w = 72; h = 26;
   }} else if (rand < 0.65) {{
-    type = "high_barrier"; // rolar
-    w = 74; h = 36;
+    type = "high_barrier"; // rolar por baixo
+    w = 76; h = 34;
   }}
 
   state.obstacles.push({{
@@ -294,17 +337,51 @@ function update(now) {{
   state.score += state.speed * 0.08;
   state.trackOffset = (state.trackOffset + state.speed) % 60;
 
-  // Movimento suave entre trilhos
-  const targetX = LANE_CENTERS[state.player.lane];
-  state.player.x += (targetX - state.player.x) * 0.25;
+  if (state.actionTimer > 0) state.actionTimer--;
 
-  if (state.player.jumping) {{
-    state.player.jumpTimer--;
-    if (state.player.jumpTimer <= 0) state.player.jumping = false;
+  // Movimento suave entre trilhos
+  const p = state.player;
+  const targetX = LANE_CENTERS[p.lane];
+  p.x += (targetX - p.x) * 0.25;
+  p.runPhase += state.speed * 0.06;
+
+  // Cálculo do pulo (parábola suave + elevação visual)
+  if (p.jumping) {{
+    p.jumpTimer--;
+    const progress = 1 - (p.jumpTimer / p.jumpDuration); // 0 -> 1
+    const arc = Math.sin(progress * Math.PI); // 0 -> 1 -> 0
+    p.jumpHeight = arc * 42;
+    p.y = p.baseY - p.jumpHeight;
+    if (p.jumpTimer <= 0) {{
+      p.jumping = false;
+      p.jumpHeight = 0;
+      p.y = p.baseY;
+    }}
+  }} else {{
+    p.jumpHeight = 0;
+    p.y = p.baseY + (p.sliding ? 10 : 0);
   }}
-  if (state.player.sliding) {{
-    state.player.slideTimer--;
-    if (state.player.slideTimer <= 0) state.player.sliding = false;
+
+  // Cálculo da rolagem + rastro contínuo de poeira
+  if (p.sliding) {{
+    p.slideTimer--;
+    if (p.slideTimer % 4 === 0) {{
+      spawnActionParticles("slide");
+    }}
+    if (p.slideTimer <= 0) {{
+      p.sliding = false;
+      p.y = p.baseY;
+    }}
+  }}
+
+  // Atualizar partículas
+  for (let i = state.particles.length - 1; i >= 0; i--) {{
+    const pt = state.particles[i];
+    pt.x += pt.vx;
+    pt.y += pt.vy + state.speed * 0.35;
+    pt.alpha -= 0.035;
+    pt.r *= 0.97;
+    if (pt.alpha <= 0) state.particles.splice(i, 1);
   }}
 
   // Spawn de obstáculos e moedas
@@ -318,7 +395,6 @@ function update(now) {{
   }}
 
   // Atualizar obstáculos e colisão
-  const p = state.player;
   const pLeft = p.x - p.width / 2 + 6;
   const pRight = p.x + p.width / 2 - 6;
   const pTop = p.y - p.height / 2 + 6;
@@ -422,34 +498,146 @@ function draw() {{
       ctx.fillRect(o.x - o.w / 2 + 10, o.y + o.h - 14, 14, 8);
       ctx.fillRect(o.x + o.w / 2 - 24, o.y + o.h - 14, 14, 8);
     }} else if (o.type === "low_barrier") {{
-      ctx.fillText("PULE ▲", o.x, o.y + 19);
+      // Barreira baixa no chão: destaque para PULAR
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(o.x - o.w / 2, o.y, o.w, o.h);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillText("PULE ▲", o.x, o.y + 17);
     }} else {{
-      ctx.fillText("ROLE ▼", o.x, o.y + 22);
+      // Barreira alta suspensa: destaque para ROLAR por baixo
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(o.x - o.w / 2, o.y, o.w, o.h);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillText("ROLE ▼", o.x, o.y + 21);
+      // Linhas verticais indicando vão livre embaixo
+      ctx.fillStyle = "rgba(255,255,255,0.22)";
+      ctx.fillRect(o.x - o.w / 2 + 4, o.y + o.h, 4, 24);
+      ctx.fillRect(o.x + o.w / 2 - 8, o.y + o.h, 4, 24);
     }}
+  }}
+
+  // Partículas de pulo e rolagem
+  for (const pt of state.particles) {{
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, pt.alpha);
+    ctx.fillStyle = pt.color;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }}
 
   // Jogador
   const p = state.player;
-  const scale = p.jumping ? 1.25 : p.sliding ? 0.72 : 1;
+
+  // Sombra fixa no chão (encolhe e clareia durante o pulo)
+  const jumpRatio = Math.min(1, p.jumpHeight / 42);
+  const shadowScaleX = p.sliding ? 1.35 : 1 - jumpRatio * 0.45;
+  const shadowScaleY = p.sliding ? 0.85 : 1 - jumpRatio * 0.45;
+  const shadowAlpha = p.sliding ? 0.45 : 0.38 - jumpRatio * 0.24;
+
+  ctx.save();
+  ctx.translate(p.x, p.baseY + 24);
+  ctx.scale(shadowScaleX, shadowScaleY);
+  ctx.fillStyle = `rgba(0, 0, 0, ${Math.max(0.08, shadowAlpha)})`;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 22, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Anel de impulso no chão ao pular
+  if (p.jumping && jumpRatio < 0.7) {{
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.6 - jumpRatio * 0.7})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 14 + jumpRatio * 24, 5 + jumpRatio * 9, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }}
+  ctx.restore();
+
+  // Corpo do jogador com postura visual de PULO ou ROLAGEM
   ctx.save();
   ctx.translate(p.x, p.y);
-  ctx.scale(scale, scale);
 
-  // Sombra
-  ctx.fillStyle = "rgba(0,0,0,0.35)";
-  ctx.beginPath();
-  ctx.ellipse(0, 24, 20, 8, 0, 0, Math.PI * 2);
-  ctx.fill();
+  if (p.jumping) {{
+    // Postura de pulo: ligeira expansão e elevação
+    const pulse = 1.08 + jumpRatio * 0.14;
+    ctx.scale(pulse, pulse);
 
-  // Corpo
-  ctx.fillStyle = CONFIG.colors.player;
-  ctx.fillRect(-18, -18, 36, 38);
-  // Cabeça
-  ctx.fillStyle = "#fde68a";
-  ctx.beginPath();
-  ctx.arc(0, -24, 12, 0, Math.PI * 2);
-  ctx.fill();
+    // Corpo
+    ctx.fillStyle = CONFIG.colors.player;
+    ctx.fillRect(-17, -16, 34, 34);
+
+    // Braços erguidos
+    ctx.strokeStyle = CONFIG.colors.player;
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-17, -10);
+    ctx.lineTo(-26, -24);
+    ctx.moveTo(17, -10);
+    ctx.lineTo(26, -24);
+    ctx.stroke();
+
+    // Cabeça
+    ctx.fillStyle = "#fde68a";
+    ctx.beginPath();
+    ctx.arc(0, -24, 12, 0, Math.PI * 2);
+    ctx.fill();
+  }} else if (p.sliding) {{
+    // Postura de rolagem: achatada e esticada para passar por baixo
+    ctx.scale(1.36, 0.56);
+
+    // Corpo horizontal
+    ctx.fillStyle = CONFIG.colors.player;
+    ctx.fillRect(-22, -6, 44, 24);
+
+    // Cabeça baixa à frente
+    ctx.fillStyle = "#fde68a";
+    ctx.beginPath();
+    ctx.arc(16, 2, 11, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Arco indicando rolagem
+    ctx.strokeStyle = "rgba(255,255,255,0.65)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 6, 26, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.stroke();
+  }} else {{
+    // Corrida normal com leve balanço de passos
+    const bob = Math.sin(p.runPhase) * 2.5;
+    ctx.fillStyle = CONFIG.colors.player;
+    ctx.fillRect(-18, -18 + bob, 36, 38);
+
+    ctx.fillStyle = "#fde68a";
+    ctx.beginPath();
+    ctx.arc(0, -24 + bob, 12, 0, Math.PI * 2);
+    ctx.fill();
+  }}
+
   ctx.restore();
+
+  // Badge flutuante da ação atual
+  if (state.actionTimer > 0 && state.actionLabel) {{
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, state.actionTimer / 14);
+    ctx.fillStyle = "#0f172a";
+    ctx.strokeStyle = "#f8fafc";
+    ctx.lineWidth = 1.5;
+    const badgeY = p.y - 52;
+    ctx.beginPath();
+    ctx.roundRect(p.x - 36, badgeY - 12, 72, 20, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#fde047";
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(state.actionLabel, p.x, badgeY + 2);
+    ctx.restore();
+  }}
 
   // Tela de Game Over
   if (state.gameOver) {{
