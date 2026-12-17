@@ -240,4 +240,244 @@ window.addEventListener("keydown", (e) => {{
   if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") moveLeft();
   if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") moveRight();
   if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") jump();
-  if (e.key === "ArrowDown" ||
+  if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") slide();
+}});
+
+canvas.addEventListener("click", () => {{
+  if (state.gameOver) resetGame();
+}});
+
+function spawnObstacle() {{
+  const lane = Math.floor(Math.random() * 3);
+  const rand = Math.random();
+  let type = "train"; // não pode pular nem rolar
+  let w = 68, h = 115;
+
+  if (rand < 0.35) {{
+    type = "low_barrier"; // pular
+    w = 70; h = 30;
+  }} else if (rand < 0.65) {{
+    type = "high_barrier"; // rolar
+    w = 74; h = 36;
+  }}
+
+  state.obstacles.push({{
+    lane,
+    type,
+    x: LANE_CENTERS[lane],
+    y: -h - 20,
+    w,
+    h
+  }});
+}}
+
+function spawnCoinLine() {{
+  const lane = Math.floor(Math.random() * 3);
+  for (let i = 0; i < 4; i++) {{
+    state.coinItems.push({{
+      lane,
+      x: LANE_CENTERS[lane],
+      y: -30 - i * 44,
+      r: 11
+    }});
+  }}
+}}
+
+function update(now) {{
+  if (state.gameOver) return;
+
+  // Aceleração gradual com limite máximo
+  if (state.speed < CONFIG.maxSpeed) {{
+    state.speed = Math.min(CONFIG.maxSpeed, state.speed + CONFIG.accel);
+  }}
+
+  state.score += state.speed * 0.08;
+  state.trackOffset = (state.trackOffset + state.speed) % 60;
+
+  // Movimento suave entre trilhos
+  const targetX = LANE_CENTERS[state.player.lane];
+  state.player.x += (targetX - state.player.x) * 0.25;
+
+  if (state.player.jumping) {{
+    state.player.jumpTimer--;
+    if (state.player.jumpTimer <= 0) state.player.jumping = false;
+  }}
+  if (state.player.sliding) {{
+    state.player.slideTimer--;
+    if (state.player.slideTimer <= 0) state.player.sliding = false;
+  }}
+
+  // Spawn de obstáculos e moedas
+  if (now - state.lastSpawn > Math.max(450, CONFIG.spawnMs - state.speed * 35)) {{
+    spawnObstacle();
+    state.lastSpawn = now;
+  }}
+  if (now - state.lastCoinSpawn > 1800) {{
+    spawnCoinLine();
+    state.lastCoinSpawn = now;
+  }}
+
+  // Atualizar obstáculos e colisão
+  const p = state.player;
+  const pLeft = p.x - p.width / 2 + 6;
+  const pRight = p.x + p.width / 2 - 6;
+  const pTop = p.y - p.height / 2 + 6;
+  const pBottom = p.y + p.height / 2 - 6;
+
+  for (let i = state.obstacles.length - 1; i >= 0; i--) {{
+    const o = state.obstacles[i];
+    o.y += state.speed;
+
+    const oLeft = o.x - o.w / 2;
+    const oRight = o.x + o.w / 2;
+    const oTop = o.y;
+    const oBottom = o.y + o.h;
+
+    const hitX = pRight > oLeft && pLeft < oRight;
+    const hitY = pBottom > oTop && pTop < oBottom;
+
+    if (hitX && hitY) {{
+      const dodgedLow = o.type === "low_barrier" && p.jumping;
+      const dodgedHigh = o.type === "high_barrier" && p.sliding;
+      if (!dodgedLow && !dodgedHigh) {{
+        state.gameOver = true;
+        const finalScore = Math.floor(state.score);
+        if (finalScore > highscore) {{
+          highscore = finalScore;
+          localStorage.setItem("subway_py_highscore", String(highscore));
+          highscoreEl.textContent = highscore;
+        }}
+      }}
+    }}
+
+    if (o.y > canvas.height + 50) state.obstacles.splice(i, 1);
+  }}
+
+  // Atualizar moedas
+  for (let i = state.coinItems.length - 1; i >= 0; i--) {{
+    const c = state.coinItems[i];
+    c.y += state.speed;
+    const dist = Math.hypot(c.x - p.x, c.y - p.y);
+    if (dist < 32) {{
+      state.coins++;
+      state.score += 10;
+      state.coinItems.splice(i, 1);
+      continue;
+    }}
+    if (c.y > canvas.height + 30) state.coinItems.splice(i, 1);
+  }}
+
+  scoreEl.textContent = Math.floor(state.score);
+  coinsEl.textContent = state.coins;
+  speedMultEl.textContent = (state.speed / CONFIG.baseSpeed).toFixed(1) + "x";
+}}
+
+function draw() {{
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Fundo e trilhos
+  ctx.fillStyle = CONFIG.colors.track;
+  ctx.fillRect(TRACK_LEFT, 0, LANE_WIDTH * 3, canvas.height);
+
+  // Linhas divisórias
+  ctx.strokeStyle = CONFIG.colors.rail;
+  ctx.lineWidth = 3;
+  for (let i = 0; i <= 3; i++) {{
+    const x = TRACK_LEFT + i * LANE_WIDTH;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, canvas.height);
+    ctx.stroke();
+  }}
+
+  // Dormentes (efeito de movimento)
+  ctx.fillStyle = "rgba(255,255,255,0.12)";
+  for (let y = state.trackOffset - 60; y < canvas.height; y += 60) {{
+    ctx.fillRect(TRACK_LEFT + 10, y, LANE_WIDTH * 3 - 20, 8);
+  }}
+
+  // Moedas
+  for (const c of state.coinItems) {{
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+    ctx.fillStyle = CONFIG.colors.coin;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#b45309";
+    ctx.stroke();
+  }}
+
+  // Obstáculos
+  for (const o of state.obstacles) {{
+    ctx.fillStyle = o.type === "train" ? CONFIG.colors.train : CONFIG.colors.barrier;
+    ctx.fillRect(o.x - o.w / 2, o.y, o.w, o.h);
+
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center";
+    if (o.type === "train") {{
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(o.x - o.w / 2 + 8, o.y + 10, o.w - 16, 22);
+      ctx.fillStyle = "#fde047";
+      ctx.fillRect(o.x - o.w / 2 + 10, o.y + o.h - 14, 14, 8);
+      ctx.fillRect(o.x + o.w / 2 - 24, o.y + o.h - 14, 14, 8);
+    }} else if (o.type === "low_barrier") {{
+      ctx.fillText("PULE ▲", o.x, o.y + 19);
+    }} else {{
+      ctx.fillText("ROLE ▼", o.x, o.y + 22);
+    }}
+  }}
+
+  // Jogador
+  const p = state.player;
+  const scale = p.jumping ? 1.25 : p.sliding ? 0.72 : 1;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(scale, scale);
+
+  // Sombra
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.beginPath();
+  ctx.ellipse(0, 24, 20, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Corpo
+  ctx.fillStyle = CONFIG.colors.player;
+  ctx.fillRect(-18, -18, 36, 38);
+  // Cabeça
+  ctx.fillStyle = "#fde68a";
+  ctx.beginPath();
+  ctx.arc(0, -24, 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Tela de Game Over
+  if (state.gameOver) {{
+    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.font = "bold 34px sans-serif";
+    ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2 - 20);
+    ctx.font = "18px sans-serif";
+    ctx.fillText("Pontuação: " + Math.floor(state.score), canvas.width / 2, canvas.height / 2 + 18);
+    ctx.font = "14px sans-serif";
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillText("Clique na tela ou aperte ESPAÇO", canvas.width / 2, canvas.height / 2 + 52);
+  }}
+}}
+
+function loop(now) {{
+  update(now);
+  draw();
+  requestAnimationFrame(loop);
+}}
+
+resetGame();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
+"""
+
+components.html(game_html, height=660)
