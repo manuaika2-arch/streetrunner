@@ -24,11 +24,11 @@ tema = st.sidebar.selectbox(
     index=0,
 )
 
-# Mapeamento de parâmetros via Python (início mais suave + aceleração gradual + teto)
+# Mapeamento de parâmetros via Python (mais tempo de reação entre obstáculos)
 config_dificuldade = {
-    "Fácil": {"velocidade_base": 3.5, "aceleracao": 0.0008, "max_speed": 10.5, "spawn_ms": 1500},
-    "Normal": {"velocidade_base": 4.8, "aceleracao": 0.0014, "max_speed": 13.5, "spawn_ms": 1250},
-    "Difícil": {"velocidade_base": 6.5, "aceleracao": 0.0020, "max_speed": 16.0, "spawn_ms": 1000},
+    "Fácil": {"velocidade_base": 3.5, "aceleracao": 0.0008, "max_speed": 10.5, "spawn_ms": 1950},
+    "Normal": {"velocidade_base": 4.8, "aceleracao": 0.0014, "max_speed": 13.5, "spawn_ms": 1650},
+    "Difícil": {"velocidade_base": 6.5, "aceleracao": 0.0020, "max_speed": 16.0, "spawn_ms": 1350},
 }[dificuldade]
 
 config_tema = {
@@ -377,7 +377,9 @@ function update(now) {
     if (pt.alpha <= 0) state.particles.splice(i, 1);
   }
 
-  if (now - state.lastSpawn > Math.max(450, CONFIG.spawnMs - state.speed * 35)) {
+  // Intervalo maior entre obstáculos para ampliar o tempo de reação
+  const spawnInterval = Math.max(750, CONFIG.spawnMs - state.speed * 22);
+  if (now - state.lastSpawn > spawnInterval) {
     spawnObstacle();
     state.lastSpawn = now;
   }
